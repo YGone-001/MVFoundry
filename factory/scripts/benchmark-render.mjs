@@ -78,9 +78,11 @@ if (result.status !== 0) {
 // split, bundling and staging drown the frame-render signal (the reason the
 // earlier static-layer cache A/B proved nothing).
 const reportFile = path.join(workspace, projectId, 'reports', `render-${projectId}-${mode}.json`);
-const timings = existsSync(reportFile)
-  ? (JSON.parse(readFileSync(reportFile, 'utf8')).timings ?? null)
+const renderReport = existsSync(reportFile)
+  ? JSON.parse(readFileSync(reportFile, 'utf8'))
   : null;
+const timings = renderReport?.timings ?? null;
+const bundleReused = renderReport?.bundle?.reused ?? null;
 const renderFramesMs = timings ? timings.renderFramesMs : null;
 
 console.log(JSON.stringify({
@@ -91,6 +93,7 @@ console.log(JSON.stringify({
   frames: frameCount,
   elapsedMs: Number(elapsedMs.toFixed(1)),
   stages: timings,
+  bundleReused,
   startupOverheadMs: timings ? Number((elapsedMs - timings.totalMs).toFixed(1)) : null,
   msPerFrame: Number((elapsedMs / frameCount).toFixed(2)),
   renderMsPerFrame: renderFramesMs === null ? null : Number((renderFramesMs / frameCount).toFixed(2)),

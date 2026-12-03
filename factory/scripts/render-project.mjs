@@ -378,6 +378,7 @@ try {
         }
       : null,
     bundle: {
+      reused: prepared.reused,
       entryPoint: path.relative(project.projectDir, prepared.entryPoint).split(path.sep).join('/'),
       bundleDir: path.relative(project.projectDir, prepared.bundleDir).split(path.sep).join('/'),
       moduleCount: prepared.modules.length,

@@ -43,7 +43,7 @@ Do not treat plans, prior reports or user summaries as proof of the current file
 ### Safe filesystem writes
 
 - All engine-authored project writes go through `factory/src/workspace/writeBoundary.ts`; do not add ad-hoc `rmSync`, `writeFileSync` or `copyFileSync` paths that bypass it.
-- The trusted Remotion/Webpack bundler writes its own output tree into a pre-validated, freshly created `<project>/cache/engine-bundle/bundle` directory; project webpack configuration is never loaded. Do not describe this trusted-tool output as passing per-file boundary checks.
+- The trusted Remotion/Webpack bundler writes its own output tree into a pre-validated `<project>/cache/engine-bundle/bundle` directory; project webpack configuration is never loaded. Do not describe this trusted-tool output as passing per-file boundary checks. A previous build may be reused only when the recorded input fingerprint (engine source, entry, verified module hashes, staged public assets, Remotion version) and the tree digest both still match; anything else is rebuilt into a freshly recreated directory.
 - Render output defaults to `<project>/renders/`. `--out` accepts a single filename relative to renders or an absolute direct child of renders; reject traversal, other projects, the engine repository and linked destinations before writing.
 - Staging may write only under `<project>/cache/render-public`; cleanup may recreate only strict descendants of `<project>/cache`.
 - Never delete the project cache root, the project root, source audio, approved source assets or declared scene-module sources.

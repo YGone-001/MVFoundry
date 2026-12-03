@@ -99,6 +99,17 @@ Every render also records `timings` in `reports/render-<project>-<mode>.json`, a
 
 The split exists because a single wall-clock number hides the fixed cost. A measured 48-frame 1080p run spends roughly 4.8 s in frame rendering, 4.5-4.8 s in bundling, 1.8-2.8 s in browser startup and 0.5 s in encoding, so more than half of the wall clock is not frame work. Treat any render optimisation claim as unproven until the stage numbers move.
 
+## Bundle reuse
+
+A render reuses the previous bundle only when every input that can change it is byte-identical. The fingerprint covers the engine sources and `package.json` (which pins the Remotion version), the generated entry, the SHA256 of every verified staged module, and the staged public directory (Remotion copies it into the bundle). The bundle tree itself is hashed and compared with the digest recorded in `cache/engine-bundle/bundle-meta.json`.
+
+- Any mismatch, a missing bundle, a truncated or tampered tree, or an unreadable meta file rebuilds from scratch into a freshly recreated directory.
+- Links anywhere inside the cached tree are refused.
+- `reports/render-<project>-<mode>.json` records `bundle.reused`, and `perf:render` surfaces it as `bundleReused`.
+- This detects staleness and corruption. It is not a defence against a process that can already write to the project cache.
+
+Measured on `synthetic-pixel-demo` (1080p, 24 frames, same host): `bundleMs` 4926.9 cold versus 79.2 warm, subprocess wall clock 12.3 s versus 6.6 s, with `renderFramesMs` unchanged (2642 vs 2603). A still rendered from a reused bundle and from a freshly built bundle produced identical PNG bytes.
+
 ## Output override policy
 
 - Default output is inside `<project>/renders/`.

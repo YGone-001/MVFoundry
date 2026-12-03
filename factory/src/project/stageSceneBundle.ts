@@ -107,11 +107,15 @@ export const stageProjectBundle = (
   options: {boundary: WriteBoundary},
 ): StagedProjectBundle => {
   const {boundary} = options;
-  const engineBundleDir = safeRecreateDirectory(
+  // `bundle/` and `bundle-meta.json` survive between runs so a verified bundle
+  // can be reused; `modules/` and the entry are always rewritten from verified
+  // bytes. bundleProject decides whether the surviving bundle is still valid.
+  const engineBundleDir = ensureSafeDirectory(
     boundary,
     path.join(boundary.cacheRoot, 'engine-bundle'),
+    'cache',
   );
-  const modulesDir = ensureSafeDirectory(boundary, path.join(engineBundleDir, 'modules'), 'cache');
+  const modulesDir = safeRecreateDirectory(boundary, path.join(engineBundleDir, 'modules'));
   const bundleDir = ensureSafeDirectory(boundary, path.join(engineBundleDir, 'bundle'), 'cache');
 
   const modules: StagedSceneModule[] = project.sceneModules.map((module, index) => {
