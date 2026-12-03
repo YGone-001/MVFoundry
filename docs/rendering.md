@@ -83,6 +83,22 @@ npm run perf:render -- --workspace <external-workspace> --project <id> --frames 
 
 `perf:render` is a local diagnostic: it measures wall-clock time for a fixed short range through the real render path and reports `msPerFrame`. It includes browser/render startup, so compare like-for-like runs on the same host and range; it is not a pass/fail gate. The 1080p A/B attempt that cached static gradient/grade overlays showed no measurable gain and was reverted; the benchmark remains the reusable evidence tool.
 
+Every render also records `timings` in `reports/render-<project>-<mode>.json`, and `perf:render` surfaces them as `stages`:
+
+| Field | Meaning |
+|---|---|
+| `loadMs` | project load, hash verification and configuration validation |
+| `stageMs` | staging approved media into `cache/render-public` |
+| `audioMixMs` | decoding, normalising and mixing the authoritative PCM mix |
+| `bundleMs` | project module verification and the Remotion/Webpack bundle |
+| `browserMs` | headless browser launch and composition enumeration |
+| `renderFramesMs` | frame rendering only (or the single still) |
+| `ffmpegEncodeMs` | the final H.264/AAC encode |
+| `totalMs` / `unaccountedMs` | in-process total and the remainder not attributed to a stage |
+| `startupOverheadMs` | subprocess wall clock minus `totalMs` (Node startup and module loading) |
+
+The split exists because a single wall-clock number hides the fixed cost. A measured 48-frame 1080p run spends roughly 4.8 s in frame rendering, 4.5-4.8 s in bundling, 1.8-2.8 s in browser startup and 0.5 s in encoding, so more than half of the wall clock is not frame work. Treat any render optimisation claim as unproven until the stage numbers move.
+
 ## Output override policy
 
 - Default output is inside `<project>/renders/`.

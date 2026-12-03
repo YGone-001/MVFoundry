@@ -10,6 +10,7 @@
 // Requires: npm run build and an available Remotion browser.
 
 import {spawnSync} from 'node:child_process';
+import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
@@ -73,6 +74,15 @@ if (result.status !== 0) {
   process.exit(result.status ?? 1);
 }
 
+// The render report records where the wall clock actually went. Without this
+// split, bundling and staging drown the frame-render signal (the reason the
+// earlier static-layer cache A/B proved nothing).
+const reportFile = path.join(workspace, projectId, 'reports', `render-${projectId}-${mode}.json`);
+const timings = existsSync(reportFile)
+  ? (JSON.parse(readFileSync(reportFile, 'utf8')).timings ?? null)
+  : null;
+const renderFramesMs = timings ? timings.renderFramesMs : null;
+
 console.log(JSON.stringify({
   status: 'benchmarked',
   projectId,
@@ -80,8 +90,13 @@ console.log(JSON.stringify({
   mode,
   frames: frameCount,
   elapsedMs: Number(elapsedMs.toFixed(1)),
+  stages: timings,
+  startupOverheadMs: timings ? Number((elapsedMs - timings.totalMs).toFixed(1)) : null,
   msPerFrame: Number((elapsedMs / frameCount).toFixed(2)),
+  renderMsPerFrame: renderFramesMs === null ? null : Number((renderFramesMs / frameCount).toFixed(2)),
   wallFps: Number(((frameCount * 1000) / elapsedMs).toFixed(2)),
   output: out,
-  note: 'Wall-clock includes browser/render startup; compare like-for-like runs on the same host and range.',
+  note: timings
+    ? 'elapsedMs is the subprocess wall clock; stages come from the render report and exclude process startup. Compare like-for-like runs on the same host and range.'
+    : 'No render report was found, so only wall clock is reported; compare like-for-like runs on the same host and range.',
 }, null, 2));

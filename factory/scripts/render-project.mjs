@@ -57,7 +57,25 @@ const {
   safeRecreateDirectory,
 } = require('../dist/src/workspace/writeBoundary.js');
 
+// Stage timings are diagnostic only: they are added to the render report and
+// never change what is rendered. Wall clock at this level is what the earlier
+// static-layer cache experiment could not separate from bundling and startup.
+const perfStart = process.hrtime.bigint();
+const timings = {
+  loadMs: 0,
+  stageMs: 0,
+  audioMixMs: 0,
+  bundleMs: 0,
+  browserMs: 0,
+  renderFramesMs: 0,
+  ffmpegEncodeMs: 0,
+  totalMs: 0,
+};
+const elapsedMs = (start) => Number((Number(process.hrtime.bigint() - start) / 1e6).toFixed(1));
+
+const loadStarted = process.hrtime.bigint();
 const project = loadProject(projectId, {workspaceRoot, engineRoot: repoRoot, configPath});
+timings.loadMs = elapsedMs(loadStarted);
 
 if (mode === 'still' && (!Number.isInteger(stillFrame) || stillFrame < 0 || stillFrame >= project.durationInFrames)) {
   throw new Error(`Still frame ${stillFrame} is outside [0, ${project.durationInFrames})`);
@@ -117,11 +135,15 @@ process.env.TMP = tmpDir;
 process.env.TEMP = tmpDir;
 process.env.TMPDIR = tmpDir;
 
+const stageStarted = process.hrtime.bigint();
 const staged = stageProjectMedia(project, {engineRoot: repoRoot, boundary});
+timings.stageMs = elapsedMs(stageStarted);
 let audioMix = null;
 let audioMixPublicPath = staged.audioPublicPath;
 if (mode === 'video') {
+  const audioStarted = process.hrtime.bigint();
   audioMix = buildProjectAudioMix(project, {boundary});
+  timings.audioMixMs = elapsedMs(audioStarted);
   const mixRelative = `source/audio/${projectId}-mix.wav`;
   const mixPublic = assertSafePath(boundary, path.join(staged.publicDir, mixRelative), {
     expect: 'file',
@@ -136,18 +158,21 @@ const renderProject = {
   audioPublicPath: audioMixPublicPath,
 };
 
+const bundleStarted = process.hrtime.bigint();
 const prepared = await bundleProject(project, {
   engineRoot: repoRoot,
   boundary,
   stagedMedia: staged,
   onProgress: () => undefined,
 });
+timings.bundleMs = elapsedMs(bundleStarted);
 
 // The browser was resolved and validated before any expensive work started.
 const browserExecutable = browserReadiness.executable;
 
 const serveUrl = prepared.serveUrl;
 
+const browserStarted = process.hrtime.bigint();
 const browser = await openBrowser('chrome', {browserExecutable, logLevel: 'warn'});
 let reportFrames = null;
 try {
@@ -157,6 +182,7 @@ try {
     browserExecutable,
     logLevel: 'warn',
   });
+  timings.browserMs = elapsedMs(browserStarted);
   const composition = compositions.find((item) => item.id === 'MV-Factory');
   if (!composition) throw new Error('MV-Factory composition is missing');
   if (
@@ -174,6 +200,7 @@ try {
   let renderedEnd = stillFrame;
 
   if (mode === 'still') {
+    const stillStarted = process.hrtime.bigint();
     await renderStill({
       composition,
       serveUrl,
@@ -186,6 +213,7 @@ try {
       browserExecutable,
       logLevel: 'warn',
     });
+    timings.renderFramesMs = elapsedMs(stillStarted);
   } else {
     const range = parseFrameRange(frameRange, {durationInFrames: project.durationInFrames});
     if (range.error) {
@@ -211,6 +239,7 @@ try {
       path.join(boundary.cacheRoot, 'sequence', `${projectId}-${start}-${end}`),
     );
 
+    const framesStarted = process.hrtime.bigint();
     const frameResult = await renderFrames({
       composition,
       serveUrl,
@@ -230,6 +259,8 @@ try {
         }
       },
     });
+
+    timings.renderFramesMs = elapsedMs(framesStarted);
 
     const rendered = readdirSync(frameDir)
       .filter((name) => name.endsWith('.png'))
@@ -297,7 +328,9 @@ try {
     );
     if (audioFile) ffmpegArgs.push('-c:a', 'aac', '-b:a', '192k');
     ffmpegArgs.push('-movflags', '+faststart', output);
+    const encodeStarted = process.hrtime.bigint();
     execFileSync('ffmpeg', ffmpegArgs, {stdio: 'inherit'});
+    timings.ffmpegEncodeMs = elapsedMs(encodeStarted);
 
     reportFrames = {
       frameDir,
@@ -313,6 +346,16 @@ try {
     };
   }
 
+  timings.totalMs = elapsedMs(perfStart);
+  const measuredMs =
+    timings.loadMs +
+    timings.stageMs +
+    timings.audioMixMs +
+    timings.bundleMs +
+    timings.browserMs +
+    timings.renderFramesMs +
+    timings.ffmpegEncodeMs;
+  timings.unaccountedMs = Number((timings.totalMs - measuredMs).toFixed(1));
   const report = {
     projectId,
     workspaceRoot: project.workspaceRoot,
@@ -359,6 +402,7 @@ try {
     bytes: statSync(output).size,
     frames: reportFrames,
     encoder: mode === 'video' ? 'system-ffmpeg' : 'remotion-render-still',
+    timings: {...timings},
     browser: {
       status: browserReadiness.status,
       source: browserReadiness.source,
