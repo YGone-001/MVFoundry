@@ -9,6 +9,7 @@ import {inspectPreview, runMedia} from './support/workflow-media.mjs';
 const require = createRequire(import.meta.url);
 const {requirementFingerprint} = require('../dist/src/preproduction/director.js');
 const {validatePlan} = require('../dist/src/preproduction/storyboard.js');
+const {applyCiProfileScaling} = require('../dist/src/project/ciProfile.js');
 const args=process.argv.slice(2), command=args.shift();
 const opts={};
 function parse() {
@@ -144,8 +145,7 @@ function run() {
     if(existsSync(output)) W.refuse('OUTPUT_EXISTS','Preview cannot overwrite an existing output or master');
     const bound=W.binding(w,selected), cfg=W.candidate(w,selected);
     if(profile==='ci'&&cfg.output.width>640) {
-      cfg.output.width=Math.round(cfg.output.width/4)*2;cfg.output.height=Math.round(cfg.output.height/4)*2;
-      if(cfg.visual.pixel) {cfg.visual.pixel.internalWidth=Math.max(8,Math.round(cfg.visual.pixel.internalWidth/2));cfg.visual.pixel.internalHeight=Math.max(8,Math.round(cfg.visual.pixel.internalHeight/2));}
+      applyCiProfileScaling(cfg, 0.5);
     }
     const configPath=`preproduction/workflow/candidates/${id}.json`;
     W.writeProjectJson(w.boundary,configPath,cfg);

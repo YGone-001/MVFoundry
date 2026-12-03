@@ -1,7 +1,7 @@
 import {readFileSync, readdirSync, existsSync} from 'node:fs';
 import path from 'node:path';
 import {ConfigValidationError, MediaError, WorkspaceError} from '../errors';
-import {durationFramesFromSeconds} from '../config/duration';
+import {audioDurationToleranceSeconds, durationFramesFromSeconds} from '../config/duration';
 import type {LoadedAsset, LoadedProject, ProjectConfig} from '../config/types';
 import {validateProjectConfig} from '../config/validate';
 import {sha256File} from '../media/hash';
@@ -99,10 +99,7 @@ export const loadProject = (
     config.audio.assetId ?? 'master',
     config.audio.format,
   );
-  const durationTolerance =
-    config.audio.format === 'wav-pcm'
-      ? 0.02
-      : Math.max(0.05, 1 / config.output.fps);
+  const durationTolerance = audioDurationToleranceSeconds(config.audio.format, config.output.fps);
   if (Math.abs(audioMetadata.decodedDurationSeconds - config.audio.durationSeconds) > durationTolerance) {
     throw new MediaError(
       `Audio duration mismatch: config ${config.audio.durationSeconds}s, ${config.audio.format} decoded ${audioMetadata.decodedDurationSeconds}s`,

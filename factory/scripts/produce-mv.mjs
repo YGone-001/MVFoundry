@@ -61,6 +61,8 @@ if (!Number.isInteger(retries) || retries < 1 || retries > 5) {
 }
 
 const {loadProject} = require('../dist/src/project/loadProject.js');
+const {audioDurationToleranceSeconds} = require('../dist/src/config/duration.js');
+const {applyCiProfileScaling} = require('../dist/src/project/ciProfile.js');
 const {sha256File} = require('../dist/src/media/hash.js');
 const {createProjectWriteBoundary, ensureSafeDirectory, assertSafePath, resolveRenderOutputPath} = require('../dist/src/workspace/writeBoundary.js');
 const {PREPRODUCTION_PATHS, readOptionalProjectJson, writeProjectJson} = require('../dist/src/preproduction/store.js');
@@ -82,7 +84,11 @@ const audioSha = sha256File(audioAbsolute);
 if (audioSha !== project.config.audio.sha256) {
   throw new Error(`Audio hash mismatch: project.json declares ${project.config.audio.sha256}, file is ${audioSha}`);
 }
-if (Math.abs(project.audioMetadata.decodedDurationSeconds - project.config.audio.durationSeconds) > 0.02) {
+const durationTolerance = audioDurationToleranceSeconds(
+  project.config.audio.format,
+  project.config.output.fps,
+);
+if (Math.abs(project.audioMetadata.decodedDurationSeconds - project.config.audio.durationSeconds) > durationTolerance) {
   throw new Error(
     `Decoded audio duration ${project.audioMetadata.decodedDurationSeconds}s does not match the declared ${project.config.audio.durationSeconds}s`,
   );
@@ -211,14 +217,7 @@ let outputName = arg('out', `${projectId}-master.mp4`);
 if (profile === 'ci' && masterWidth > 640) {
   // Documented CI profile: identical storyboard, fps and frame count at half
   // resolution. Only the resolution changes, and it is recorded in the evidence.
-  const candidate = readJson(path.join(project.projectDir, candidatePath));
-  const scale = 0.5;
-  candidate.output.width = Math.round(masterWidth * scale / 2) * 2;
-  candidate.output.height = Math.round(masterHeight * scale / 2) * 2;
-  if (candidate.visual?.pixel) {
-    candidate.visual.pixel.internalWidth = Math.max(8, Math.round(candidate.visual.pixel.internalWidth * scale));
-    candidate.visual.pixel.internalHeight = Math.max(8, Math.round(candidate.visual.pixel.internalHeight * scale));
-  }
+  const candidate = applyCiProfileScaling(readJson(path.join(project.projectDir, candidatePath)), 0.5);
   const ciRelative = 'preproduction/project-candidate-ci.json';
   writeProjectJson(boundary, ciRelative, candidate);
   candidatePath = ciRelative;

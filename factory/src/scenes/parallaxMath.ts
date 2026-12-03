@@ -18,6 +18,16 @@ import type {StylePaletteRole, VisualStyleProfile} from '../style/catalog';
 
 export const CAMERA_AMPLITUDE_LIMIT = 0.25;
 export const LAYER_MOTION_LIMIT = 0.7;
+export const PARALLAX_BG_PARALLAX_MAX = 0.12;
+export const PARALLAX_BG_SCALE_MIN = 0.05;
+export const PARALLAX_BG_SCALE_MAX = 20;
+export const PARALLAX_BLUR_MAX = 16;
+export const PARALLAX_DEPTH_SPAN_MIN = 0.25;
+export const PARALLAX_WIND_X_LIMIT = 0.4;
+export const PARALLAX_LIGHT_AMPLITUDE_MAX = 0.35;
+export const PARALLAX_LIGHT_FREQUENCY_MAX = 8;
+export const PARALLAX_LIGHT_PHASE_MIN = 0;
+export const PARALLAX_LIGHT_PHASE_MAX = 1;
 
 export const ROLE_ORDER: Readonly<Record<ParallaxLayerRole, number>> = Object.freeze({
   midground: 0,

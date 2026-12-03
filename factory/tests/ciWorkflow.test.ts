@@ -177,8 +177,9 @@ test('G12: workspace is initialized from RUNNER_TEMP via GITHUB_ENV before seedi
   const onboardingSeedIndex = names.indexOf('Seed creator onboarding workspace');
   const onboardingVerifyIndex = names.indexOf('Verify creator onboarding, RGB image intake and offline browser readiness');
   assert.ok(provisionIndex >= 0 && ffmpegIndex > provisionIndex, 'FFmpeg provisioning must precede verification');
-  assert.ok(typecheckIndex > ffmpegIndex, 'FFmpeg must be provisioned and verified before typecheck');
-  assert.ok(testIndex > typecheckIndex, 'tests must follow typecheck');
+  assert.ok(opensslIndex > ffmpegIndex, 'TLS tooling setup must follow FFmpeg verification');
+  assert.ok(typecheckIndex > opensslIndex, 'TLS tooling setup must precede typecheck');
+  assert.ok(testIndex > typecheckIndex && testIndex > opensslIndex, 'tests must follow typecheck and TLS tooling setup');
   assert.ok(configureIndex > testIndex, 'workspace setup must follow engine tests');
   assert.ok(seedIndex > configureIndex, 'configure must precede seeding');
   assert.ok(browserIndex > seedIndex, 'browser setup must follow seeding');
@@ -198,8 +199,7 @@ test('G12: workspace is initialized from RUNNER_TEMP via GITHUB_ENV before seedi
   assert.ok(providerVerifyIndex > providerSeedIndex, 'provider-output verification must follow its seeding');
   assert.ok(goliveSeedIndex > providerVerifyIndex, 'go-live seeding must follow provider-output verification');
   assert.ok(goliveVerifyIndex > goliveSeedIndex, 'go-live verification must follow its seeding');
-  assert.ok(opensslIndex > goliveVerifyIndex, 'the TLS tooling check must follow go-live verification');
-  assert.ok(pilotSeedIndex > opensslIndex, 'pilot seeding must follow the TLS tooling check');
+  assert.ok(pilotSeedIndex > goliveVerifyIndex && pilotSeedIndex > opensslIndex, 'pilot seeding must follow go-live verification and TLS tooling setup');
   assert.ok(pilotVerifyIndex > pilotSeedIndex, 'pilot verification must follow its seeding');
   assert.ok(mvSeedIndex > pilotVerifyIndex, 'music-video seeding must follow pilot verification');
   assert.ok(mvVerifyIndex > mvSeedIndex, 'music-video verification must follow its seeding');

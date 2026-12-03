@@ -33,6 +33,22 @@ import type {
 } from './types';
 import {BEAT_GRID_ALGORITHM_VERSION, CONTINUITY_SCHEMA_VERSION, ASSET_INTAKE_SCHEMA_VERSION} from './types';
 import {assertRendererAllowedByStyle} from './styleCompatibility';
+import {
+  CAMERA_AMPLITUDE_LIMIT,
+  LAYER_MOTION_LIMIT,
+  PARALLAX_BG_PARALLAX_MAX,
+  PARALLAX_BG_SCALE_MAX,
+  PARALLAX_BG_SCALE_MIN,
+  PARALLAX_BLUR_MAX,
+  PARALLAX_DEPTH_SPAN_MIN,
+  PARALLAX_LIGHT_AMPLITUDE_MAX,
+  PARALLAX_LIGHT_FREQUENCY_MAX,
+  PARALLAX_LIGHT_PHASE_MAX,
+  PARALLAX_LIGHT_PHASE_MIN,
+  PARALLAX_WIND_X_LIMIT,
+  ROLE_ORDER,
+  ROLE_PARALLAX_RANGES,
+} from '../scenes/parallaxMath';
 
 const MEDIA_FITS: readonly ['contain', 'cover'] = ['contain', 'cover'];
 const CONTINUITY_KINDS = [
@@ -355,12 +371,19 @@ const UNIT_RANGE = (value: unknown, field: string): number => {
 const validateMediaTransform = (
   source: Record<string, unknown>,
   field: string,
+  minScale?: number,
 ): {fit: MediaFit; positionX: number; positionY: number; scale: number} => {
   const fit = oneOf(source.fit === undefined ? 'cover' : source.fit, MEDIA_FITS, `${field}.fit`);
   const positionX = source.positionX === undefined ? 0 : number(source.positionX, `${field}.positionX`);
   const positionY = source.positionY === undefined ? 0 : number(source.positionY, `${field}.positionY`);
   const scale = source.scale === undefined ? 1 : number(source.scale, `${field}.scale`);
-  if (!(scale > 0) || scale > 20) fail(`${field}.scale must be greater than 0 and at most 20`);
+  if (minScale !== undefined) {
+    if (scale < minScale || scale > PARALLAX_BG_SCALE_MAX) {
+      fail(`${field}.scale must be in [${minScale}, ${PARALLAX_BG_SCALE_MAX}]`);
+    }
+  } else if (!(scale > 0) || scale > PARALLAX_BG_SCALE_MAX) {
+    fail(`${field}.scale must be greater than 0 and at most ${PARALLAX_BG_SCALE_MAX}`);
+  }
   return {fit, positionX, positionY, scale};
 };
 
@@ -373,18 +396,6 @@ const bounded = (value: unknown, field: string, minimum: number, maximum: number
 };
 
 const PLANNED_PARALLAX_ROLES = ['midground', 'subject', 'foreground'] as const;
-const PLANNED_ROLE_RANK: Readonly<Record<(typeof PLANNED_PARALLAX_ROLES)[number], number>> = {
-  midground: 0,
-  subject: 1,
-  foreground: 2,
-};
-const PLANNED_ROLE_PARALLAX: Readonly<
-  Record<(typeof PLANNED_PARALLAX_ROLES)[number], {min: number; max: number}>
-> = {
-  midground: {min: 0.1, max: 0.6},
-  subject: {min: 0.45, max: 0.9},
-  foreground: {min: 0.8, max: 1},
-};
 
 const validatePlannedLayerMotion = (value: unknown, field: string): PlannedLayerMotion => {
   const motion = record(value, field);
@@ -394,10 +405,10 @@ const validatePlannedLayerMotion = (value: unknown, field: string): PlannedLayer
     field,
   );
   const result: PlannedLayerMotion = {
-    translateXFrom: bounded(motion.translateXFrom, `${field}.translateXFrom`, -0.7, 0.7),
-    translateXTo: bounded(motion.translateXTo, `${field}.translateXTo`, -0.7, 0.7),
-    translateYFrom: bounded(motion.translateYFrom, `${field}.translateYFrom`, -0.7, 0.7),
-    translateYTo: bounded(motion.translateYTo, `${field}.translateYTo`, -0.7, 0.7),
+    translateXFrom: bounded(motion.translateXFrom, `${field}.translateXFrom`, -LAYER_MOTION_LIMIT, LAYER_MOTION_LIMIT),
+    translateXTo: bounded(motion.translateXTo, `${field}.translateXTo`, -LAYER_MOTION_LIMIT, LAYER_MOTION_LIMIT),
+    translateYFrom: bounded(motion.translateYFrom, `${field}.translateYFrom`, -LAYER_MOTION_LIMIT, LAYER_MOTION_LIMIT),
+    translateYTo: bounded(motion.translateYTo, `${field}.translateYTo`, -LAYER_MOTION_LIMIT, LAYER_MOTION_LIMIT),
     easing: oneOf(motion.easing === undefined ? 'easeInOut' : motion.easing, ['linear', 'easeInOut'] as const, `${field}.easing`),
   };
   if (motion.fromFrame !== undefined) result.fromFrame = integer(motion.fromFrame, `${field}.fromFrame`);
@@ -415,7 +426,7 @@ const validatePlannedCamera = (value: unknown, field: string): CameraMoveConfig 
   const camera = record(value, field);
   assertKeys(camera, ['kind', 'fromX', 'fromY', 'fromZoom', 'toX', 'toY', 'toZoom', 'easing'], field);
   const kind = oneOf(camera.kind, ['pan', 'push-in', 'pull-back', 'hold'] as const, `${field}.kind`);
-  const limit = 0.25;
+  const limit = CAMERA_AMPLITUDE_LIMIT;
   const result: CameraMoveConfig = {
     kind,
     fromX: bounded(camera.fromX, `${field}.fromX`, -limit, limit),
@@ -465,12 +476,12 @@ const validatePlannedParallax = (
     `${field}.background`,
   );
   const backgroundParsed = {
-    parallax: bounded(background.parallax, `${field}.background.parallax`, 0, 0.12),
+    parallax: bounded(background.parallax, `${field}.background.parallax`, 0, PARALLAX_BG_PARALLAX_MAX),
     opacity: background.opacity === undefined ? 1 : UNIT_RANGE(background.opacity, `${field}.background.opacity`),
-    ...validateMediaTransform(background, `${field}.background`),
+    ...validateMediaTransform(background, `${field}.background`, PARALLAX_BG_SCALE_MIN),
     ...(background.blur === undefined
       ? {}
-      : {blur: bounded(background.blur, `${field}.background.blur`, 0, 16)}),
+      : {blur: bounded(background.blur, `${field}.background.blur`, 0, PARALLAX_BLUR_MAX)}),
   };
 
   const rawLayers = array(media.layers, `${field}.layers`);
@@ -488,7 +499,7 @@ const validatePlannedParallax = (
       layerField,
     );
     const role = oneOf(layer.role, PLANNED_PARALLAX_ROLES, `${layerField}.role`);
-    const range = PLANNED_ROLE_PARALLAX[role];
+    const range = ROLE_PARALLAX_RANGES[role];
     const order = integer(layer.order, `${layerField}.order`);
     if (order > 31) fail(`${layerField}.order must be at most 31`);
     const visibleFromFrame = integer(layer.visibleFromFrame ?? 0, `${layerField}.visibleFromFrame`);
@@ -501,7 +512,7 @@ const validatePlannedParallax = (
       parallax: bounded(layer.parallax, `${layerField}.parallax`, range.min, range.max),
       opacity: layer.opacity === undefined ? 1 : UNIT_RANGE(layer.opacity, `${layerField}.opacity`),
       ...validateMediaTransform(layer, layerField),
-      ...(layer.blur === undefined ? {} : {blur: bounded(layer.blur, `${layerField}.blur`, 0, 16)}),
+      ...(layer.blur === undefined ? {} : {blur: bounded(layer.blur, `${layerField}.blur`, 0, PARALLAX_BLUR_MAX)}),
       visibleFromFrame,
       visibleToFrame,
       ...(layer.motion === undefined
@@ -548,7 +559,7 @@ const validatePlannedParallax = (
         toFrame: integer(pose.toFrame, `${poseField}.toFrame`, 1),
         transition,
         fadeFrames,
-        offsetX: bounded(pose.offsetX ?? 0, `${poseField}.offsetX`, -0.7, 0.7),
+        offsetX: bounded(pose.offsetX ?? 0, `${poseField}.offsetX`, -LAYER_MOTION_LIMIT, LAYER_MOTION_LIMIT),
         offsetY: bounded(pose.offsetY ?? 0, `${poseField}.offsetY`, -0.5, 0.5),
         scale: bounded(pose.scale ?? 1, `${poseField}.scale`, 0.5, 2.5),
         opacity: bounded(pose.opacity ?? 1, `${poseField}.opacity`, 0, 1),
@@ -565,7 +576,12 @@ const validatePlannedParallax = (
     return {
       characterId,
       order: integer(character.order, `${entryField}.order`),
-      parallax: bounded(character.parallax, `${entryField}.parallax`, 0.45, 0.9),
+      parallax: bounded(
+        character.parallax,
+        `${entryField}.parallax`,
+        ROLE_PARALLAX_RANGES.subject.min,
+        ROLE_PARALLAX_RANGES.subject.max,
+      ),
       anchorX: bounded(character.anchorX, `${entryField}.anchorX`, -0.25, 1.25),
       anchorY: bounded(character.anchorY, `${entryField}.anchorY`, 0, 1.6),
       pivotX: bounded(character.pivotX, `${entryField}.pivotX`, 0, 1),
@@ -613,7 +629,7 @@ const validatePlannedParallax = (
     })),
   ].sort((left, right) => left.order - right.order);
   for (const entry of drawOrder) {
-    const rank = PLANNED_ROLE_RANK[entry.role];
+    const rank = ROLE_ORDER[entry.role];
     if (rank < previousRank) {
       fail(`${field} draw order must increase with depth: midground, subject, foreground`);
     }
@@ -624,8 +640,8 @@ const validatePlannedParallax = (
     ...layers.map((layer) => layer.parallax),
     ...characters.map((character) => character.parallax),
   ];
-  if (Math.max(...depths) - Math.min(...depths) < 0.25) {
-    fail(`${field} depth span must be at least 0.25 between the nearest and farthest layer`);
+  if (Math.max(...depths) - Math.min(...depths) < PARALLAX_DEPTH_SPAN_MIN) {
+    fail(`${field} depth span must be at least ${PARALLAX_DEPTH_SPAN_MIN} between the nearest and farthest layer`);
   }
 
   const atmosphereRaw = record(media.atmosphere, `${field}.atmosphere`);
@@ -644,12 +660,12 @@ const validatePlannedParallax = (
     atmosphere: {
       kind: oneOf(atmosphereRaw.kind === undefined ? 'none' : atmosphereRaw.kind, ['rain', 'mist', 'rain-mist', 'none'] as const, `${field}.atmosphere.kind`),
       intensity: UNIT_RANGE(atmosphereRaw.intensity, `${field}.atmosphere.intensity`),
-      windX: bounded(atmosphereRaw.windX, `${field}.atmosphere.windX`, -1, 1),
+      windX: bounded(atmosphereRaw.windX, `${field}.atmosphere.windX`, -PARALLAX_WIND_X_LIMIT, PARALLAX_WIND_X_LIMIT),
     },
     light: {
-      amplitude: bounded(lightRaw.amplitude, `${field}.light.amplitude`, 0, 1),
-      frequency: bounded(lightRaw.frequency, `${field}.light.frequency`, 0, 8),
-      phase: bounded(lightRaw.phase, `${field}.light.phase`, -1, 1),
+      amplitude: bounded(lightRaw.amplitude, `${field}.light.amplitude`, 0, PARALLAX_LIGHT_AMPLITUDE_MAX),
+      frequency: bounded(lightRaw.frequency, `${field}.light.frequency`, 0, PARALLAX_LIGHT_FREQUENCY_MAX),
+      phase: bounded(lightRaw.phase, `${field}.light.phase`, PARALLAX_LIGHT_PHASE_MIN, PARALLAX_LIGHT_PHASE_MAX),
     },
     layers,
     characters,

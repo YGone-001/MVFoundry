@@ -107,6 +107,9 @@ Media timing and layer validation happen before rendering. A rejected source doe
 - Approved and pending/rejected audio follow the same approval rules as other assets: only approved sources are read for mixing.
 - Original audio is immutable. Decoded/normalized copies, the final mix, frame-range segments and analysis/mix reports are engine outputs under `<project>/cache/` and `<project>/reports/`.
 - The mix is the only final audio authority. Embedded video audio is muted. No project configuration can inject an FFmpeg filtergraph, shell command or remote audio URL.
+- Replacing the master through `import-audio` is explicit. A source whose SHA256 differs from the recorded master is refused with `source-hash-mismatch` unless `--replace` is passed; an identical source is reported as `unchanged` and writes nothing.
+- `import-record.json` keeps `previousSha256` as the hash that was recorded *before* the import, so the superseded source remains traceable. `project.audio`, the `AUDIO-MASTER` asset entry and the import record are written only through the central write boundary.
+- The frame count is recomputed from the decoded duration with the project's declared `durationPolicy`. If that changes `output.durationInFrames` while authored chapters exist, the import is refused with `timeline-timing-conflict` instead of silently rewriting approved timing; update the chapters explicitly and import again.
 - Synthetic audio fixtures are generated only by `npm run audio:seed` inside a disposable external workspace. They must not be committed and must not be seeded into a real production workspace during acceptance.
 
 ## Preproduction writes

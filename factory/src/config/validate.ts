@@ -15,6 +15,16 @@ import {isRegisteredTheme, THEME_IDS} from '../style/themes';
 import {
   CAMERA_AMPLITUDE_LIMIT,
   LAYER_MOTION_LIMIT,
+  PARALLAX_BG_PARALLAX_MAX,
+  PARALLAX_BG_SCALE_MAX,
+  PARALLAX_BG_SCALE_MIN,
+  PARALLAX_BLUR_MAX,
+  PARALLAX_DEPTH_SPAN_MIN,
+  PARALLAX_LIGHT_AMPLITUDE_MAX,
+  PARALLAX_LIGHT_FREQUENCY_MAX,
+  PARALLAX_LIGHT_PHASE_MAX,
+  PARALLAX_LIGHT_PHASE_MIN,
+  PARALLAX_WIND_X_LIMIT,
   ROLE_ORDER,
   ROLE_PARALLAX_RANGES,
 } from '../scenes/parallaxMath';
@@ -521,7 +531,7 @@ const validateParallaxLayer = (
   const order = integer(layer.order, `${field}.order`, 0);
   if (order > 31) fail(`${field}.order must be at most 31`);
   const opacity = optionalNumberInRange(layer.opacity, `${field}.opacity`, 1, 0, 1);
-  const blur = optionalNumberInRange(layer.blur, `${field}.blur`, 0, 0, 16);
+  const blur = optionalNumberInRange(layer.blur, `${field}.blur`, 0, 0, PARALLAX_BLUR_MAX);
   const fit = oneOf(layer.fit === undefined ? 'cover' : layer.fit, MEDIA_FITS, `${field}.fit`);
   const positionX = optionalNumber(layer.positionX, `${field}.positionX`, 0);
   const positionY = optionalNumber(layer.positionY, `${field}.positionY`, 0);
@@ -723,7 +733,7 @@ const validateParallaxBackground = (
     );
     const assetId = text(background.assetId, `${field}.assetId`);
     assertApprovedAssetKind(assetById, assetId, 'image', `${field}.assetId`);
-    const parallax = numberInRange(background.parallax, `${field}.parallax`, 0, 0.12);
+    const parallax = numberInRange(background.parallax, `${field}.parallax`, 0, PARALLAX_BG_PARALLAX_MAX);
     return {
       kind: 'image',
       assetId,
@@ -731,9 +741,15 @@ const validateParallaxBackground = (
       fit: oneOf(background.fit === undefined ? 'cover' : background.fit, MEDIA_FITS, `${field}.fit`),
       positionX: optionalNumber(background.positionX, `${field}.positionX`, 0),
       positionY: optionalNumber(background.positionY, `${field}.positionY`, 0),
-      scale: optionalNumberInRange(background.scale, `${field}.scale`, 1, 0.05, 20),
+      scale: optionalNumberInRange(
+        background.scale,
+        `${field}.scale`,
+        1,
+        PARALLAX_BG_SCALE_MIN,
+        PARALLAX_BG_SCALE_MAX,
+      ),
       parallax,
-      blur: optionalNumberInRange(background.blur, `${field}.blur`, 0, 0, 16),
+      blur: optionalNumberInRange(background.blur, `${field}.blur`, 0, 0, PARALLAX_BLUR_MAX),
     };
   }
   const video = validateVideoSource(background, field, assetById, fps, [
@@ -746,8 +762,8 @@ const validateParallaxBackground = (
     ...video,
     kind: 'video',
     opacity: optionalNumberInRange(background.opacity, `${field}.opacity`, 1, 0, 1),
-    parallax: numberInRange(background.parallax, `${field}.parallax`, 0, 0.12),
-    blur: optionalNumberInRange(background.blur, `${field}.blur`, 0, 0, 16),
+    parallax: numberInRange(background.parallax, `${field}.parallax`, 0, PARALLAX_BG_PARALLAX_MAX),
+    blur: optionalNumberInRange(background.blur, `${field}.blur`, 0, 0, PARALLAX_BLUR_MAX),
   };
 };
 
@@ -800,7 +816,13 @@ const validateAtmosphere = (value: unknown, field: string): AtmosphereConfig => 
       `${field}.kind`,
     ),
     intensity: optionalNumberInRange(atmosphere.intensity, `${field}.intensity`, 0, 0, 1),
-    windX: optionalNumberInRange(atmosphere.windX, `${field}.windX`, 0, -0.4, 0.4),
+    windX: optionalNumberInRange(
+      atmosphere.windX,
+      `${field}.windX`,
+      0,
+      -PARALLAX_WIND_X_LIMIT,
+      PARALLAX_WIND_X_LIMIT,
+    ),
   };
 };
 
@@ -823,9 +845,27 @@ const validateLightVariation = (value: unknown, field: string): LightVariationCo
   const light = record(value, field);
   assertKeys(light, ['amplitude', 'frequency', 'phase', 'sweep'], field);
   return {
-    amplitude: optionalNumberInRange(light.amplitude, `${field}.amplitude`, 0, 0, 0.35),
-    frequency: optionalNumberInRange(light.frequency, `${field}.frequency`, 0, 0, 8),
-    phase: optionalNumberInRange(light.phase, `${field}.phase`, 0, 0, 1),
+    amplitude: optionalNumberInRange(
+      light.amplitude,
+      `${field}.amplitude`,
+      0,
+      0,
+      PARALLAX_LIGHT_AMPLITUDE_MAX,
+    ),
+    frequency: optionalNumberInRange(
+      light.frequency,
+      `${field}.frequency`,
+      0,
+      0,
+      PARALLAX_LIGHT_FREQUENCY_MAX,
+    ),
+    phase: optionalNumberInRange(
+      light.phase,
+      `${field}.phase`,
+      0,
+      PARALLAX_LIGHT_PHASE_MIN,
+      PARALLAX_LIGHT_PHASE_MAX,
+    ),
     ...(light.sweep === undefined
       ? {}
       : {sweep: validateLightSweep(light.sweep, `${field}.sweep`)}),
@@ -1022,9 +1062,9 @@ const validateParallaxMedia = (
     ...layers.map((layer) => layer.parallax),
     ...characters.map((character) => character.parallax),
   ];
-  if (Math.max(...depths) - Math.min(...depths) < 0.25) {
+  if (Math.max(...depths) - Math.min(...depths) < PARALLAX_DEPTH_SPAN_MIN) {
     fail(
-      `${field} depth span must be at least 0.25 between the nearest and farthest layer so parallax is measurable`,
+      `${field} depth span must be at least ${PARALLAX_DEPTH_SPAN_MIN} between the nearest and farthest layer so parallax is measurable`,
     );
   }
   const camera = validateCameraMove(media.camera, `${field}.camera`);

@@ -65,7 +65,7 @@ export const FactoryFilm: React.FC<FactoryFilmProps> = ({project, extraRenderers
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = !isPixel;
     ctx.clearRect(0, 0, size.width, size.height);
 
     const frameInfo = buildSceneFrameInfo(
@@ -81,7 +81,7 @@ export const FactoryFilm: React.FC<FactoryFilmProps> = ({project, extraRenderers
       frame: frameInfo,
       publicAssets: project.publicAssets,
     });
-  }, [canvasRenderer, frame, project, samplingFps, shot, size?.height, size?.width]);
+  }, [canvasRenderer, frame, isPixel, project, samplingFps, shot, size?.height, size?.width]);
 
   return (
     <AbsoluteFill

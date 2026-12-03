@@ -110,6 +110,7 @@ if (!workspaceRoot) fail('MV_WORKSPACE_ROOT or --workspace is required');
 
 const {createWriteBoundary, ensureSafeDirectory, assertSafePath} = require('../dist/src/workspace/writeBoundary.js');
 const {resolveProjectDir} = require('../dist/src/workspace/guard.js');
+const {durationFramesFromSeconds} = require('../dist/src/config/duration.js');
 const {validateProjectConfig} = require('../dist/src/config/validate.js');
 const {assertProjectSceneModuleSource} = require('../dist/src/project/sceneModules.js');
 const {assertRegisteredStyle} = require('../dist/src/style/catalog.js');
@@ -183,7 +184,16 @@ const FORMAT_BY_EXTENSION = {
   '.mp4': 'm4a-aac',
 };
 
-const importAudio = ({targetDir, sourcePath, sourceDeclaration, rightsDeclaration, replace}) => {
+const importAudio = ({
+  boundary,
+  targetDir,
+  sourcePath,
+  sourceDeclaration,
+  rightsDeclaration,
+  replace,
+  existingAudio = null,
+  onProbed = null,
+}) => {
   if (!sourcePath) fail('--audio is required', 'missing-audio');
   if (!sourceDeclaration || !sourceDeclaration.trim()) fail('--source is required: declare where the file came from', 'missing-provenance');
   if (!rightsDeclaration || !rightsDeclaration.trim()) fail('--rights is required: declare the rights basis', 'missing-rights');
@@ -218,7 +228,27 @@ const importAudio = ({targetDir, sourcePath, sourceDeclaration, rightsDeclaratio
   const sourceSha = sha256File(resolved);
   const targetRelative = `source/audio/${projectId}-master${extension}`;
   const targetAbsolute = path.join(targetDir, targetRelative);
-  mkdirSync(path.dirname(targetAbsolute), {recursive: true});
+  ensureSafeDirectory(boundary, path.dirname(targetAbsolute), 'project');
+
+  if (existingAudio && existingAudio.sha256 === sourceSha && existsSync(path.join(targetDir, existingAudio.path))) {
+    return {
+      status: 'unchanged',
+      path: existingAudio.path,
+      sha256: sourceSha,
+      format: metadata.format,
+      decodedDurationSeconds: metadata.decodedDurationSeconds,
+      sampleRate: metadata.sampleRate,
+      channels: metadata.channels,
+      fileSizeBytes: metadata.fileSizeBytes,
+    };
+  }
+  if (existingAudio && existingAudio.sha256 !== sourceSha && !replace) {
+    fail(
+      `a different audio source is already imported (${existingAudio.sha256.slice(0, 12)} != ${sourceSha.slice(0, 12)}); ` +
+        'pass --replace to explicitly supersede it',
+      'source-hash-mismatch',
+    );
+  }
 
   if (existsSync(targetAbsolute)) {
     const existingSha = sha(targetAbsolute);
@@ -244,7 +274,20 @@ const importAudio = ({targetDir, sourcePath, sourceDeclaration, rightsDeclaratio
     }
   }
 
+  if (onProbed) {
+    onProbed({
+      path: targetRelative,
+      sha256: sourceSha,
+      format: metadata.format,
+      decodedDurationSeconds: metadata.decodedDurationSeconds,
+      sampleRate: metadata.sampleRate,
+      sourceDeclaration: sourceDeclaration.trim(),
+      rightsDeclaration: rightsDeclaration.trim(),
+    });
+  }
+
   // Copy the bytes; the source is never moved, trimmed, stretched or resampled.
+  assertSafePath(boundary, targetAbsolute, {expect: 'file', subtree: 'project'});
   copyFileSync(resolved, targetAbsolute);
   const copiedSha = sha256File(targetAbsolute);
   if (copiedSha !== sourceSha) {
@@ -335,6 +378,7 @@ if (command === 'init') {
   );
 
   const audio = importAudio({
+    boundary,
     targetDir: projectDir,
     sourcePath: arg('audio'),
     sourceDeclaration: metadata.source ?? '',
@@ -343,7 +387,7 @@ if (command === 'init') {
   });
 
   const fpsRatio = fps;
-  const durationInFrames = Math.max(1, Math.round(audio.decodedDurationSeconds * fpsRatio));
+  const durationInFrames = durationFramesFromSeconds(audio.decodedDurationSeconds, fpsRatio, 'round');
 
   // A style scaffold is written but deliberately left OUT of sceneModules.
   // Only an explicit attach-style --approve-module may register it, so a
@@ -416,11 +460,18 @@ if (command === 'init') {
     render: {codec: 'h264', pixelFormat: 'yuv420p', colorSpace: 'bt709', imageFormat: 'png'},
   };
 
+  validateProjectConfig(project, {allowEmptyTimeline: true});
   assertSafePath(boundary, projectFile, {expect: 'file', subtree: 'project'});
   writeJson(projectFile, project);
-  writeJson(path.join(projectDir, 'source', 'audio', 'import-record.json'), {
+  const importRecordFile = assertSafePath(
+    boundary,
+    path.join(projectDir, 'source', 'audio', 'import-record.json'),
+    {expect: 'file', subtree: 'project'},
+  );
+  writeJson(importRecordFile, {
     schemaVersion: 1,
     projectId,
+    previousSha256: null,
     ...audio,
     verification: 'A user-declared rights assertion is an operational record, not independent verification of copyright ownership.',
   });
@@ -605,7 +656,12 @@ if (command === 'attach-style') {
 if (command === 'import-audio') {
   if (!existsSync(projectFile)) fail(`project ${projectId} does not exist in ${workspaceAbsolute}`, 'unknown-project');
   const boundary = createWriteBoundary({projectDir, engineRoot: repoRoot});
-  const project = readJson(projectFile);
+  const rawProject = readJson(projectFile);
+  validateProjectConfig(rawProject, {allowEmptyTimeline: true});
+  const project = rawProject;
+  const previousAudio = project.audio;
+  const previousSha256 = previousAudio?.sha256 ?? null;
+  const durationPolicy = previousAudio?.durationPolicy ?? 'round';
 
   const {metadata: fileMetadata, file: metadataFile} = readMetadata();
   const metadata = mergeProjectMetadata(
@@ -613,12 +669,63 @@ if (command === 'import-audio') {
     fileMetadata,
     metadataFile,
   );
+  const previousFrames = project.output.durationInFrames;
+  let nextFrames = previousFrames;
+  let timingChanged = false;
+  let prevalidatedCandidate = null;
+  const buildCandidate = (probedAudio) => {
+    nextFrames = durationFramesFromSeconds(probedAudio.decodedDurationSeconds, project.output.fps, durationPolicy);
+    timingChanged = previousFrames !== undefined && previousFrames !== nextFrames;
+    const candidate = {
+      ...project,
+      audio: {
+        path: probedAudio.path,
+        sha256: probedAudio.sha256,
+        durationSeconds: probedAudio.decodedDurationSeconds,
+        durationPolicy,
+        format: probedAudio.format,
+        assetId: 'AUDIO-MASTER',
+        mixSampleRate: probedAudio.sampleRate,
+      },
+      output: {
+        ...project.output,
+        ...(project.output.durationInFrames === undefined ? {} : {durationInFrames: nextFrames}),
+      },
+      assets: [
+        ...(project.assets ?? []).filter((entry) => entry.id !== 'AUDIO-MASTER'),
+        {
+          id: 'AUDIO-MASTER',
+          kind: 'audio-reference',
+          path: probedAudio.path,
+          sha256: probedAudio.sha256,
+          source: probedAudio.sourceDeclaration,
+          rights: probedAudio.rightsDeclaration,
+          approval: 'approved',
+        },
+      ],
+    };
+    if (timingChanged && (project.chapters ?? []).length > 0) {
+      fail(
+        `Replacing master audio changed the frame count from ${previousFrames} to ${nextFrames}, ` +
+          'which conflicts with authored chapters in project.json; update chapters explicitly instead of overwriting project timing.',
+        'timeline-timing-conflict',
+      );
+    }
+    validateProjectConfig(candidate, {allowEmptyTimeline: true});
+    return candidate;
+  };
+
   const audio = importAudio({
+    boundary,
     targetDir: projectDir,
     sourcePath: arg('audio'),
     sourceDeclaration: metadata.source ?? '',
     rightsDeclaration: metadata.rights ?? '',
     replace: hasFlag('replace'),
+    existingAudio: previousAudio,
+    onProbed: (probedAudio) => {
+      prevalidatedCandidate = buildCandidate(probedAudio);
+    },
   });
 
   if (audio.status === 'unchanged') {
@@ -631,38 +738,19 @@ if (command === 'import-audio') {
     process.exit(0);
   }
 
-  // A changed source must never silently rewrite approved timing.
-  const previousFrames = project.output.durationInFrames;
-  const nextFrames = Math.max(1, Math.round(audio.decodedDurationSeconds * project.output.fps));
-  const timingChanged = previousFrames !== undefined && previousFrames !== nextFrames;
+  const updatedProject = prevalidatedCandidate ?? buildCandidate(audio);
 
-  project.audio = {
-    path: audio.path,
-    sha256: audio.sha256,
-    durationSeconds: audio.decodedDurationSeconds,
-    durationPolicy: project.audio.durationPolicy ?? 'round',
-    format: audio.format,
-    assetId: 'AUDIO-MASTER',
-    mixSampleRate: audio.sampleRate,
-  };
-  project.assets = [
-    ...(project.assets ?? []).filter((entry) => entry.id !== 'AUDIO-MASTER'),
-    {
-      id: 'AUDIO-MASTER',
-      kind: 'audio-reference',
-      path: audio.path,
-      sha256: audio.sha256,
-      source: audio.sourceDeclaration,
-      rights: audio.rightsDeclaration,
-      approval: 'approved',
-    },
-  ];
   assertSafePath(boundary, projectFile, {expect: 'file', subtree: 'project'});
-  writeJson(projectFile, project);
-  writeJson(path.join(projectDir, 'source', 'audio', 'import-record.json'), {
+  writeJson(projectFile, updatedProject);
+  const importRecordFile = assertSafePath(
+    boundary,
+    path.join(projectDir, 'source', 'audio', 'import-record.json'),
+    {expect: 'file', subtree: 'project'},
+  );
+  writeJson(importRecordFile, {
     schemaVersion: 1,
     projectId,
-    previousSha256: project.audio?.sha256 ?? null,
+    previousSha256,
     ...audio,
     verification: 'A user-declared rights assertion is an operational record, not independent verification of copyright ownership.',
   });

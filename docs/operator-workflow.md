@@ -11,7 +11,7 @@ npm run mv:workflow -- preview-shot --project my-project --shot SHOT-001 --id fi
 npm run mv:workflow -- preview-shot --project my-project --frames 120:168 --id range-look
 ```
 
-Workflow ranges are half-open output frames `[start,end)`. The renderer receives the equivalent inclusive range. The CI preview profile halves dimensions when width exceeds 640; `--profile master` preserves project dimensions. Both preserve FPS and timing. Output names must be direct children of this project's renders directory. Existing files, including masters, are refused.
+Workflow ranges are half-open output frames `[start,end)`. The renderer receives the equivalent inclusive range. The CI preview profile halves dimensions when width exceeds 640 and, when `visual.pixel` is declared, rescales its internal grid to the nearest integer multiple of the halved output aspect ratio (minimum 8 px on the short side), so the pixel cell stays square; `--profile master` preserves project dimensions. Both preserve FPS and timing. Output names must be direct children of this project's renders directory. Existing files, including masters, are refused.
 
 Write a project-relative patch JSON containing only the desired fields:
 
