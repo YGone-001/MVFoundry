@@ -94,6 +94,22 @@ check('Missing soundtrack leaves approved outputs untouched',()=>{
 check('Unapproved storyboard cannot silently preview',()=>{mutate(W.P.storyboard,JSON.stringify({...w.raw,status:'draft'}),()=>{negative('Draft needs explicit selection','preview-shot',['--shot',target.id],'STORYBOARD_UNAPPROVED');});});
 check('Unapproved module is refused',()=>{const cfg=structuredClone(w.project.config);cfg.sceneModules[0].trust='pending';mutate('project.json',JSON.stringify(cfg),()=>{assert.equal(local('status',[],2).status,'REFUSED');});});
 check('Unapproved intake blocks preview',()=>{const intake=w.read(W.P.assetIntake);intake.records[0].review='pending';mutate(W.P.assetIntake,JSON.stringify(intake),()=>{assert.equal(local('preview-shot',['--shot',target.id],2).code,'ASSETS_UNFULFILLED');});});
+check('Declared placeholder blocks a master render and is named in status',()=>{
+  const intake=w.read(W.P.assetIntake);
+  const index=intake.records.findIndex((r)=>r.review==='approved');
+  assert(index>=0,'the baseline must have an approved intake record to demote');
+  intake.records[index].fidelityTier='placeholder';
+  mutate(W.P.assetIntake,JSON.stringify(intake),()=>{
+    const blocked=local('status',[],3);
+    assert.equal(blocked.fullRenderReady,false);
+    assert(blocked.blockers.some((b)=>b.code==='PLACEHOLDER_ASSET'),'PLACEHOLDER_ASSET must be a blocker');
+    assert.match(blocked.fidelity.summary,/placeholder/);
+  });
+  const restored=local('status');
+  assert.equal(restored.fullRenderReady,true);
+  assert.equal(restored.fidelity.blockers.length,0);
+  return {summary:restored.fidelity.summary};
+});
 check('Junction output escape leaves outside directory untouched',()=>{const outside=path.join(iterationRoot,'outside');mkdirSync(outside);const link=path.join(projectDir,'renders','linked');symlinkSync(outside,link,process.platform==='win32'?'junction':'dir');try{negative('Linked destination','preview-shot',['--shot',target.id,'--out',path.join(link,'escape.mp4')]);assert.deepEqual(readdirSync(outside),[]);}finally{unlinkSync(link);}});
 check('Unauthorized provider operation is absent',()=>negative('No generation command','generation',[],'UNKNOWN_COMMAND'));
 check('Decoded verification refuses missing frames/audio',()=>{

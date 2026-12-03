@@ -9,6 +9,6 @@ export {validateCreativeBrief} from './brief';
 export {parseLrcLyrics, validateJsonLyrics} from './lyrics';
 export {validateBeatGridReport} from './beatGrid';
 export {validateApprovedBeatGrid} from './approvedBeatGrid';
-export {validateAssetIntake, requirementIds} from './intake';
+export {validateAssetIntake, requirementIds, FIDELITY_TIERS} from './intake';
 export {validateContinuity, checkContinuityUsage, FATAL_CONTINUITY_CODES} from './continuity';
 export type {PreproductionContext} from './primitives';

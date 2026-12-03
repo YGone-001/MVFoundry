@@ -1,5 +1,11 @@
 import type {ProjectAssetKind} from '../../config/types';
-import type {AssetIntakeDocument, AssetIntakeRecord, AssetIntakeReview, AssetRequirement} from '../types';
+import type {
+  AssetFidelityTier,
+  AssetIntakeDocument,
+  AssetIntakeRecord,
+  AssetIntakeReview,
+  AssetRequirement,
+} from '../types';
 import {ASSET_INTAKE_SCHEMA_VERSION} from '../types';
 import {array, assertKeys, boolean, fail, integer, number, oneOf, record, text} from './primitives';
 
@@ -9,6 +15,7 @@ export const requirementIds = (requirements: readonly AssetRequirement[]): Set<s
 
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const INTAKE_REVIEWS: readonly AssetIntakeReview[] = ['pending', 'in-review', 'approved', 'rejected'];
+export const FIDELITY_TIERS: readonly AssetFidelityTier[] = ['placeholder', 'concept', 'production'];
 const PROJECT_ASSET_KINDS: readonly ProjectAssetKind[] = ['image', 'video', 'layer', 'audio-reference'];
 const INTAKE_PROBED: readonly AssetIntakeRecord['technical']['probed'][] = [
   'video',
@@ -95,6 +102,7 @@ export const validateAssetIntake = (
         'review',
         'reviewNotes',
         'recordedAtStoryboardRevision',
+        'fidelityTier',
         'technical',
       ],
       field,
@@ -126,6 +134,12 @@ export const validateAssetIntake = (
         `${field}.recordedAtStoryboardRevision`,
         1,
       ),
+      // Older intake documents predate the field; an absent key means "not
+      // declared", which is different from a declared tier nobody reviewed.
+      fidelityTier:
+        recordValue.fidelityTier === undefined || recordValue.fidelityTier === null
+          ? null
+          : oneOf(recordValue.fidelityTier, FIDELITY_TIERS, `${field}.fidelityTier`),
       technical: validateIntakeTechnical(recordValue.technical, `${field}.technical`),
     } satisfies AssetIntakeRecord;
   });

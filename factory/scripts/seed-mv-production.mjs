@@ -19,6 +19,7 @@ const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
 const {isInside} = require('../dist/src/workspace/guard.js');
+const {shotParamKeysFor} = require('../dist/src/scenes/shotParams.js');
 
 const args = process.argv.slice(2);
 const rootArg = args.includes('--root') ? args[args.indexOf('--root') + 1] : undefined;
@@ -213,11 +214,18 @@ const chapters = SECTION_PLAN.map((section, index) => {
     startFrame: section.startFrame,
     endFrame: section.endFrame,
     shots: sectionShots.map((shot) => {
-      const style = styleFor(shot);
       // The seed project is a valid local project on its own: every shot starts
       // as a Canvas scene. The approved storyboard compiler replaces the
       // renderers with the planned Video/Hybrid/module shots once the media is
       // bound and approved, which is the accepted P1-C/P1-D flow.
+      //
+      // The palette is chosen for the planned renderer, but the emitted renderer
+      // is `layered-canvas`, so renderer-specific keys are dropped instead of
+      // being carried as dead configuration that `validateParams` now rejects.
+      const allowed = shotParamKeysFor('layered-canvas');
+      const style = Object.fromEntries(
+        Object.entries(styleFor(shot)).filter(([key]) => allowed.includes(key)),
+      );
       return {
         id: shot.id,
         startFrame: shot.startFrame,

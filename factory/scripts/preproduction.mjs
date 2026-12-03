@@ -36,7 +36,8 @@ if (!command || command === '--help' || command === 'help') {
   continuity --project <id>
   tasks --project <id>
   attach-asset --project <id> --requirement <REQ> --asset-id <ID> --path <project-relative> \
-    --provenance "<source>" --rights "<licence>"
+    --provenance "<source>" --rights "<licence>" \
+    [--fidelity-tier <placeholder|concept|production>]
   review-asset --project <id> --requirement <REQ> --decision <start-review|approve|reject> --notes "<review>"
   report-assets --project <id>
   compile --project <id>
@@ -82,6 +83,7 @@ const {
   parseLrcLyrics,
   checkContinuityUsage,
   FATAL_CONTINUITY_CODES,
+  FIDELITY_TIERS,
 } = require('../dist/src/preproduction/validate.js');
 const {buildProductionTasks} = require('../dist/src/preproduction/production.js');
 const {
@@ -642,6 +644,12 @@ const run = () => {
     if (!provenance) fail('--provenance is required: record where this asset came from');
     const rights = arg('rights');
     if (!rights) fail('--rights is required: record the usage assertion for this asset');
+    // Undeclared stays null on purpose: a default would claim a review that did
+    // not happen, and `placeholder` in particular must be an explicit statement.
+    const fidelityTier = arg('fidelity-tier');
+    if (fidelityTier !== undefined && !FIDELITY_TIERS.includes(fidelityTier)) {
+      fail(`--fidelity-tier must be one of: ${FIDELITY_TIERS.join(', ')}`);
+    }
     if (!requirementSupportsRenderer(requirement.kind, requirement.renderer)) {
       fail(
         `Requirement ${requirementId} is a ${requirement.kind} but targets renderer ${requirement.renderer}, which cannot consume that asset kind`,
@@ -717,6 +725,7 @@ const run = () => {
       review: 'pending',
       reviewNotes: null,
       recordedAtStoryboardRevision: (storyboardRaw?.revision ?? 1),
+      fidelityTier: fidelityTier ?? null,
       technical,
     };
     const records = (intake?.records ?? []).filter((entry) => entry.requirementId !== requirementId);
@@ -735,6 +744,7 @@ const run = () => {
       sha256,
       fileSizeBytes,
       technical,
+      fidelityTier: fidelityTier ?? null,
       review: 'pending',
       note: 'Technical validation is not approval. Run review-asset --decision approve to bind this asset.',
       output: PREPRODUCTION_PATHS.assetIntake,

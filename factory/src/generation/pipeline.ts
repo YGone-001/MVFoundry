@@ -424,6 +424,9 @@ export const stageGenerationOutput = (input: StageOutputInput): StagedOutput => 
     review: 'pending',
     reviewNotes: null,
     recordedAtStoryboardRevision: job.storyboardRevision,
+    // Machine output is concept art: it may be usable, but nothing a provider
+    // returned is production art before a human re-attaches it as such.
+    fidelityTier: 'concept',
     technical,
   };
   const requirementFingerprintCheck = requirementFingerprint({

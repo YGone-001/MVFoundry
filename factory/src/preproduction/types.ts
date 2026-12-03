@@ -639,6 +639,14 @@ export type ProductionTaskManifest = {
 
 export type AssetIntakeReview = 'pending' | 'in-review' | 'approved' | 'rejected';
 
+/**
+ * Artistic maturity of one attached asset. A single field, not a state machine:
+ * `placeholder` is scaffolding that must not reach a master render, `concept` is
+ * usable art that still expects revision, `production` is final art.
+ * `null` means the operator did not declare it; it is reported, not inferred.
+ */
+export type AssetFidelityTier = 'placeholder' | 'concept' | 'production';
+
 export type AssetIntakeRecord = {
   requirementId: string;
   assetId: string;
@@ -652,6 +660,8 @@ export type AssetIntakeRecord = {
   review: AssetIntakeReview;
   reviewNotes: string | null;
   recordedAtStoryboardRevision: number;
+  /** Undeclared stays null rather than defaulting to a tier nobody reviewed. */
+  fidelityTier: AssetFidelityTier | null;
   technical: {
     probed: 'video' | 'layer' | 'image' | 'audio' | 'unprobed';
     width: number | null;

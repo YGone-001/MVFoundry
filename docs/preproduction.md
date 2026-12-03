@@ -185,6 +185,8 @@ The plan is `proposed`, not active project config. Approved plans are never over
 
 `attach-asset` is the intake path for image, video and layer requirements. Renderer compatibility is a closed table: `layered-canvas` accepts an `image`, `video` accepts a `video`, `hybrid` accepts `video`/`layer`, `parallax-2p5d` accepts an `image` background plate and a `layer` depth layer or character pose, and a declared `project:<id>` module accepts `image` and `layer` (the plate is staged into `publicAssets` and composited behind the module canvas; a module that must sample pixels declares the asset in its own `assets` list). The planned 2.5D authoring path emits those two kinds; a direct `project.json` video background remains a configuration capability, not a planned-intake route. An `image` requirement accepts an ordinary 8-bit PNG — grayscale, RGB, grayscale-alpha or RGBA — so a plain opaque photograph is valid and its missing alpha is only reported; a `layer` requirement keeps the strict alpha rule (colour type 4 or 6) because the Hybrid and 2.5D renderers need real transparency. The same opaque PNG that is accepted as an image must be refused as a layer, palette and 16-bit PNGs are refused rather than approximated, and JPEG intake is not implemented. Every attachment lands as `review: "pending"`: only `review-asset --decision approve` binds it, and `review-asset --decision reject` keeps the requirement unfulfilled.
 
+`--fidelity-tier <placeholder|concept|production>` records how finished the art is. It is optional and never defaulted: an absent tier stays `null` (`undeclared`) because a default would claim a review that did not happen. A `placeholder` is scaffolding, so an approved placeholder blocks `fullRenderReady` with `PLACEHOLDER_ASSET` and the workflow status names it; `concept` is usable art that still expects revision and only appears in the summary; `production` is final art. The status and the review package report the tier counts, so "this master still contains a placeholder" is visible instead of hiding behind a green technical check. Machine output staged by the generation pipeline is recorded as `concept`, never `production`.
+
 A project created by `mv-project.mjs init` has `chapters: []`. Preproduction commands load it through the preproduction stage, which accepts an empty timeline; the render loader does not, so an unfinished project can never render and no placeholder shot is invented.
 
 To fulfil a requirement, add the approved local asset/declared module to the project, edit the plan requirement to `status: "approved"` with the real `fulfilledAssetId`, regenerate the storyboard, approve the revised storyboard, and recompile. The engine does not invent an asset ID, download media, or generate an image/video.
@@ -305,7 +307,8 @@ Production status distinguishes `needed`, `in-production`, `delivered`,
 A task is a work order, never an asset.
 
 `attach-asset --requirement REQ-001 --asset-id VID-X --path intake/video/x.mp4
---provenance "..." --rights "..."` resolves the path through the workspace guard
+--provenance "..." --rights "..." [--fidelity-tier placeholder|concept|production]`
+resolves the path through the workspace guard
 (rejecting absolute, traversal and cross-project or symlink/junction escapes),
 requires the file to exist, computes SHA256, probes it with `probeVideo` or
 `probeLayerPng` (MP4/H.264/constant frame rate/zero rotation; alpha-capable PNG),

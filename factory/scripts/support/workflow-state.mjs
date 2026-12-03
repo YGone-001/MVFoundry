@@ -17,6 +17,7 @@ const {DEFAULT_SCENE_REGISTRY} = require('../../dist/src/scenes/registry.js');
 const {probeVideo} = require('../../dist/src/media/videoProbe.js');
 const {probeLayerPng} = require('../../dist/src/media/pngProbe.js');
 const {assertMediaTimelines} = require('../../dist/src/media/mediaTimeline.js');
+const {summarizeFidelity, describeFidelity} = require('../../dist/src/preproduction/fidelity.js');
 export const hash = (value) => createHash('sha256').update(typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest('hex');
 export const refuse = (code, message) => { throw Object.assign(new Error(message), {code}); };
 export const shotsOf = (board) => (board?.chapters ?? []).flatMap((c) => c.shots);
@@ -154,6 +155,11 @@ export function status(w) {
     if (r && r.review !== 'approved') add(r.review === 'rejected' ? 'ASSET_REJECTED' : 'ASSET_PENDING', `${req.id}: ${r.review}`, 'Attach/review a suitable asset');
   }
   for (const id of selected?.board.missingAssetRequirements ?? []) add('ASSET_UNFULFILLED', id, 'preproduction attach-asset / review-asset');
+  const fidelity = summarizeFidelity({requirements: board?.assetRequirements ?? [], intake});
+  // A declared placeholder is scaffolding, not art: it blocks a master render
+  // the same way an unfulfilled requirement does, but with its own code so the
+  // operator sees that the fix is new art rather than a missing attachment.
+  for (const finding of fidelity.blockers) add(finding.code, finding.message, 'Attach replacement art and approve it');
   const previews = listRecords(w, 'previews').map((p) => {
     let current = false;
     try { currentPreview(w, selected, p.id); current = true; } catch { /* reported stale */ }
@@ -184,7 +190,7 @@ export function status(w) {
     timelineCoverage: {status: selected ? 'complete' : 'unverified', range: [0,w.project.durationInFrames]},
     sourceIntegrity: bound ? {status:'verified',sources:bound.sources} : {status:'blocked'},
     manualTiming: documents.annotations ? {bpm:documents.annotations.bpm,beatAnchors:documents.annotations.beatAnchors,cutCues:documents.annotations.cutCues,sections:documents.annotations.sections} : null,
-    intake, continuity: w.read(P.continuity), modules: w.project.config.sceneModules, previews, selectedPreview: previews.filter((p) => p.current).at(-1)?.id ?? null,
+    intake, fidelity: {...fidelity, summary: describeFidelity(fidelity)}, continuity: w.read(P.continuity), modules: w.project.config.sceneModules, previews, selectedPreview: previews.filter((p) => p.current).at(-1)?.id ?? null,
     outputs, reviews, changes, approvals, drafts: listDrafts(w), note: 'Automated technical acceptance is not human artistic approval. Reviewer identity is not authenticated.'};
 }
 export function listDrafts(w) {
