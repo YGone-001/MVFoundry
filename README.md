@@ -307,9 +307,9 @@ npm run verify:modules
 
 ```bash
 npx remotion studio factory/src/entry.tsx
-npm run render:project -- --project synthetic-layered-demo --mode video --frames 0-23
+npm run render:project -- --project synthetic-layered-demo --mode video --frames 0:24
 npm run render:project -- --project synthetic-module-layered-demo --mode still --frame 20
-npm run render:project -- --project synthetic-pixel-demo --mode video --frames 0-23
+npm run render:project -- --project synthetic-pixel-demo --mode video --frames 0:24
 ```
 
 Frames, caches, reports and outputs are written only inside the external project's `cache/` and `renders/` directories.

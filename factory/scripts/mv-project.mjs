@@ -86,12 +86,18 @@ import-audio:
   --metadata-file <path>  explicit UTF-8 JSON document supplying source/rights
   --replace               explicitly supersede an already approved source
 
+reapprove-module:
+  --project <id> --workspace <root> --module-id <id>
+                          re-run the source policy and export-body precheck,
+                          then record the new SHA256 of an already declared
+                          module after its source was edited
+
 Nothing here approves assets, plans, or storyboards, and nothing contacts a
 provider.`);
   process.exit(0);
 }
 
-if (!['init', 'import-audio', 'attach-style'].includes(command)) {
+if (!['init', 'import-audio', 'attach-style', 'reapprove-module'].includes(command)) {
   fail(`unknown command ${command}`);
 }
 
@@ -645,6 +651,114 @@ if (command === 'attach-style') {
     sha256: moduleSha,
     defaultRenderer: validated.visual.defaultRenderer,
     note: 'No asset, plan or storyboard has been approved. Run preproduction planning next.',
+  }, null, 2));
+  process.exit(0);
+}
+
+// ---------------------------------------------------------------------------
+// reapprove-module
+// ---------------------------------------------------------------------------
+
+if (command === 'reapprove-module') {
+  const moduleId = arg('module-id');
+  if (!moduleId) fail('--module-id is required', 'missing-module-id');
+  if (!existsSync(projectFile)) fail(`project ${projectId} does not exist in ${workspaceAbsolute}`, 'unknown-project');
+
+  const boundary = createWriteBoundary({projectDir, engineRoot: repoRoot});
+  let project;
+  try {
+    project = readJson(projectFile);
+    validateProjectConfig(project, {allowEmptyTimeline: true});
+  } catch (error) {
+    fail(`project.json is not valid: ${error.message}`, 'invalid-project');
+  }
+
+  const moduleIndex = (project.sceneModules ?? []).findIndex((entry) => entry.id === moduleId);
+  if (moduleIndex < 0) {
+    fail(`project ${projectId} does not declare scene module ${moduleId}`, 'unknown-module');
+  }
+  const declared = project.sceneModules[moduleIndex];
+
+  let moduleAbsolute;
+  try {
+    moduleAbsolute = assertSafePath(boundary, path.join(projectDir, declared.path), {
+      expect: 'file',
+      subtree: 'project',
+    });
+  } catch (error) {
+    fail(error.message, 'unsafe-module-path');
+  }
+
+  const bytes = readFileSync(moduleAbsolute);
+  if (bytes.length === 0 || bytes.length > 512 * 1024) {
+    fail(`scene module must be between 1 and ${512 * 1024} bytes`, 'unsupported-module-size');
+  }
+  const sourceText = bytes.toString('utf8');
+  if (sourceText.includes('\0')) fail('scene module contains NUL bytes', 'invalid-module-source');
+
+  try {
+    assertProjectSceneModuleSource(sourceText, declared.path, declared.id, {
+      id: declared.id,
+      moduleType: declared.moduleType,
+      contractVersion: declared.contractVersion,
+      styleIds: declared.styleIds,
+    });
+  } catch (error) {
+    fail(`scene module failed the static source policy: ${error.message}`, 'module-source-policy');
+  }
+
+  const nextSha = sha(moduleAbsolute);
+  if (nextSha === declared.sha256) {
+    console.log(JSON.stringify({
+      status: 'unchanged',
+      projectId,
+      moduleId,
+      modulePath: declared.path,
+      sha256: nextSha,
+    }, null, 2));
+    process.exit(0);
+  }
+
+  const next = {
+    ...project,
+    sceneModules: project.sceneModules.map((entry, position) =>
+      position === moduleIndex ? {...entry, sha256: nextSha} : entry,
+    ),
+  };
+  let validated;
+  try {
+    validated = validateProjectConfig(next, {allowEmptyTimeline: true});
+  } catch (error) {
+    fail(`re-approved module is not valid: ${error.message}`, 'invalid-project');
+  }
+
+  assertSafePath(boundary, projectFile, {expect: 'file', subtree: 'project'});
+  writeJson(projectFile, validated);
+
+  const reportsDir = ensureSafeDirectory(boundary, path.join(projectDir, 'reports'), 'project');
+  writeJson(path.join(reportsDir, `module-reapproval-${moduleId}.json`), {
+    schemaVersion: 1,
+    projectId,
+    moduleId,
+    modulePath: declared.path,
+    previousSha256: declared.sha256,
+    sha256: nextSha,
+    verification: {
+      sourcePolicy: 'passed',
+      exportBody: 'passed',
+      bundleBind: 'not-run',
+    },
+    note: 'A hash update records that the reviewed bytes changed; it is not an artistic approval.',
+  });
+
+  console.log(JSON.stringify({
+    status: 'module-reapproved',
+    projectId,
+    moduleId,
+    modulePath: declared.path,
+    previousSha256: declared.sha256,
+    sha256: nextSha,
+    note: 'No plan, storyboard or approval was rewritten. Render to verify the new bytes.',
   }, null, 2));
   process.exit(0);
 }

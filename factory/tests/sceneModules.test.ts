@@ -294,7 +294,7 @@ test('loading hashes and scans module bytes without executing project code', () 
     workspace,
     id,
     'scenes/runner.ts',
-    "throw new Error('scene module must not execute during load');\nexport default {};\n",
+    "throw new Error('scene module must not execute during load');\nexport default {id:'runner',contractVersion:1,moduleType:'canvas2d',render(){}};\n",
   );
   const project = load(id);
   assert.match(project.sceneModules[0].sourceText, /must not execute during load/);

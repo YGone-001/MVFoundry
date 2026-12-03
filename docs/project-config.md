@@ -261,15 +261,27 @@ Validation order:
 1. Parse and validate the manifest declaration (`ConfigValidationError`).
 2. Resolve the path canonically under the project and reject absolute paths, traversal, symlinks and junctions (`SceneModuleError`).
 3. Verify the SHA256 of the exact bytes before bundling.
-4. Apply the static source policy to those verified bytes.
+4. Apply the static source policy to those verified bytes, including the export-body precheck below.
 5. Copy the bytes to `<project>/cache/engine-bundle/modules/` and generate a static entry.
 6. At bundle load, validate exported identity, contract version, module type, parameter schema, asset dependencies and render function.
 
-After editing a module, update `sha256` in `project.json` as part of the approval. A helper on Windows PowerShell:
+The export-body precheck runs before bundling, not after. It resolves the exported module object (`export default {...}`, `export default sceneModule`, `export const sceneModule = {...}` or `export {sceneModule}`, with `as const` / `satisfies` unwrapped) and requires:
 
-```powershell
-(Get-FileHash scenes/runner.ts -Algorithm SHA256).Hash.ToLower()
+- `id` as a string literal that matches the manifest `id`;
+- `contractVersion` as a numeric literal that matches the manifest value;
+- `moduleType` as the string literal `canvas2d`;
+- `render` as an arrow, function expression or shorthand method;
+- `supportedStyles`, when declared, as an array of string literals that covers every manifest `styleIds` entry.
+
+A computed value (`id: IDENTITY`, `supportedStyles: STYLES`) is refused instead of being evaluated.
+
+After editing a module, re-approve it instead of hand-editing the hash:
+
+```bash
+node factory/scripts/mv-project.mjs reapprove-module --project <id> --workspace <root> --module-id <id>
 ```
+
+`reapprove-module` re-runs the source policy and export-body precheck against the exact bytes, records `previousSha256` and the new `sha256` in `reports/module-reapproval-<id>.json`, and rewrites only the declared module entry. It refuses an undeclared module id, a module whose identity no longer matches, and any project that does not validate afterwards. An unchanged file reports `unchanged` and writes nothing. A recorded hash is not an artistic approval.
 
 Errors are fail-closed and named: manifest violations raise `ConfigValidationError`; path, hash, source-policy and binding failures raise `SceneModuleError`; the CLI exits nonzero and writes no render. The renderer never silently falls back to a built-in renderer.
 

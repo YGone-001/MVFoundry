@@ -221,7 +221,7 @@ npm run style:starter:seed -- --workspace <external-workspace> --set ink|editori
 ```bash
 npm run style:art -- --workspace <external-workspace> --project <project> --set cinematic|anime|ink|editorial
 npm run style:prototype:seed -- --workspace <external-workspace> --project <project> --set cinematic
-npm run render:project -- --project <project> --mode video --frames 0-359
+npm run render:project -- --project <project> --mode video --frames 0:360
 npm run style:review -- --workspace <external-workspace>
 ```
 

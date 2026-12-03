@@ -150,7 +150,7 @@ function run() {
     const configPath=`preproduction/workflow/candidates/${id}.json`;
     W.writeProjectJson(w.boundary,configPath,cfg);
     W.loadProject(w.projectId,{workspaceRoot:w.workspaceRoot,engineRoot:W.engineRoot,configPath});
-    child('render-project.mjs',['--config',configPath,'--mode','video','--frames',`${start}-${end-1}`,'--out',path.basename(output)]);
+    child('render-project.mjs',['--config',configPath,'--mode','video','--frames',`${start}:${end}`,'--out',path.basename(output)]);
     const render=w.read(`reports/render-${w.projectId}-video.json`);
     const mixPath=w.file(`cache/audio-mix/${w.projectId}-mix.wav`);
     if(W.hash(readFileSync(mixPath))!==render.audioMix.sha256) W.refuse('MIX_HASH_CHANGED','The rendered mix changed before preview inspection');

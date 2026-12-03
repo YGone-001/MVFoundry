@@ -29,21 +29,23 @@ The default composition is a synthetic two-shot demo using built-in renderers; t
 
 ## Project render
 
+`--frames` takes a half-open output-frame range `start:end`, the same convention as the workflow CLI. The older inclusive `start-end` form is still accepted for existing commands but prints a deprecation warning with the equivalent half-open range.
+
 ```bash
 npm run build
-npm run render:project -- --project synthetic-layered-demo --mode video --frames 0-23
-npm run render:project -- --project synthetic-module-pixel-demo --mode video --frames 0-47
+npm run render:project -- --project synthetic-layered-demo --mode video --frames 0:24
+npm run render:project -- --project synthetic-module-pixel-demo --mode video --frames 0:48
 npm run render:project -- --project synthetic-module-layered-demo --mode still --frame 20
 npm run verify:modules
 npm run media:seed
 npm run media:verify
-npm run render:project -- --project synthetic-video-demo --mode video --frames 0-47
-npm run render:project -- --project synthetic-hybrid-demo --mode video --frames 0-44
+npm run render:project -- --project synthetic-video-demo --mode video --frames 0:48
+npm run render:project -- --project synthetic-hybrid-demo --mode video --frames 0:45
 npm run audio:seed
 npm run audio:verify
-npm run render:project -- --project synthetic-audio-mp3-demo --mode video --frames 0-47
-npm run render:project -- --project synthetic-audio-multitrack-demo --mode video --frames 0-59
-npm run render:project -- --project synthetic-audio-boundaries-demo --mode video --frames 24-40
+npm run render:project -- --project synthetic-audio-mp3-demo --mode video --frames 0:48
+npm run render:project -- --project synthetic-audio-multitrack-demo --mode video --frames 0:60
+npm run render:project -- --project synthetic-audio-boundaries-demo --mode video --frames 24:41
 ```
 
 Requirements:
@@ -74,7 +76,7 @@ npm run style:verify
 npm run style:media:verify
 npm run style:gallery:seed -- --workspace <external-workspace>
 npm run style:starter:seed -- --workspace <external-workspace> --set ink|editorial|diorama
-npm run perf:render -- --workspace <external-workspace> --project <id> --frames 0-47
+npm run perf:render -- --workspace <external-workspace> --project <id> --frames 0:48
 ```
 
 `style:verify` renders all six registered styles through one shared self-contained module in a disposable synthetic workspace, compares every style pair on decoded pixels and edge structure (not just metadata), checks deterministic repeat output, measures the `retro-pixel` render against its 4x integer grid with a smoothed negative control that must fail the same measurement, and verifies that an unknown style is refused without writing an output file. `style:media:verify` adds the mixed Canvas/Video/Hybrid/2.5D timeline with decoded per-depth displacement evidence.
@@ -290,7 +292,7 @@ npm run preproduction -- approve-plan --project synthetic-beat-demo
 npm run preproduction -- storyboard --project synthetic-beat-demo
 npm run preproduction -- approve-storyboard --project synthetic-beat-demo
 npm run preproduction -- compile --project synthetic-beat-demo
-npm run preproduction -- render-preview --project synthetic-beat-demo --frames 0-119
+npm run preproduction -- render-preview --project synthetic-beat-demo --frames 0:120
 ```
 
 The preview loads `preproduction/project-candidate.json` through the normal loader, stages the same approved audio/assets, builds the master mix, and renders `renders/storyboard-preview.mp4`. The candidate chapters and shots are the actual shot selection used by `renderFrames`. Verify decoded output frame changes at storyboard cuts, the final audio stream, source hashes and a fresh beat analysis of the decoded soundtrack; JSON output alone is not preview evidence. `npm run preproduction:verify` performs these checks for the synthetic projects and reports external evidence.

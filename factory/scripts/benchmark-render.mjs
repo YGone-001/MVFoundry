@@ -6,12 +6,16 @@
 //
 // Usage:
 //   node factory/scripts/benchmark-render.mjs --workspace <root> --project <id> \
-//     [--frames 0-47] [--mode video] [--out perf.mp4]
+//     [--frames 0:48] [--mode video] [--out perf.mp4]
 // Requires: npm run build and an available Remotion browser.
 
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
+
+const require = createRequire(import.meta.url);
+const {formatFrameRange, parseFrameRange} = require('../dist/src/shared/frameRange.js');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
@@ -24,7 +28,7 @@ const arg = (name, fallback) => {
 
 const workspace = arg('workspace', process.env.MV_WORKSPACE_ROOT);
 const projectId = arg('project');
-const frames = arg('frames', '0-47');
+const frames = arg('frames', '0:48');
 const mode = arg('mode', 'video');
 const out = arg('out', `perf-${Date.now()}.mp4`);
 const frame = arg('frame', '24');
@@ -38,19 +42,12 @@ if (!['video', 'still'].includes(mode)) {
   process.exit(2);
 }
 
-const parseFrameCount = (value) => {
-  const match = /^(\d+)-(\d+)$/.exec(value);
-  if (!match) return null;
-  const start = Number(match[1]);
-  const end = Number(match[2]);
-  if (!Number.isInteger(start) || !Number.isInteger(end) || end < start) return null;
-  return end - start + 1;
-};
-const frameCount = mode === 'still' ? 1 : parseFrameCount(frames);
-if (mode === 'video' && frameCount === null) {
-  console.error('--frames must be an inclusive range such as 0-47');
+const range = parseFrameRange(frames);
+if (mode === 'video' && range.error) {
+  console.error(`--frames is invalid: ${range.error}`);
   process.exit(2);
 }
+const frameCount = mode === 'still' ? 1 : range.end - range.start;
 
 const started = process.hrtime.bigint();
 const result = spawnSync(
@@ -63,7 +60,7 @@ const result = spawnSync(
     workspace,
     '--mode',
     mode,
-    ...(mode === 'video' ? ['--frames', frames] : ['--frame', frame]),
+    ...(mode === 'video' ? ['--frames', formatFrameRange(range)] : ['--frame', frame]),
     '--out',
     out,
   ],

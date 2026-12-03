@@ -10,6 +10,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const require = createRequire(import.meta.url);
+const {formatFrameRange, parseFrameRange} = require('../dist/src/shared/frameRange.js');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
 const args = process.argv.slice(2);
@@ -809,13 +810,17 @@ const run = () => {
       fail('Storyboard is not compiled as render-ready; missing assets or approval are unresolved');
     }
     const project = loadProject(projectId, {workspaceRoot, engineRoot: repoRoot, configPath: compileReport.candidatePath});
-    const frames = arg('frames', `0-${project.durationInFrames - 1}`);
-    const [startText, endText] = frames.split('-');
-    const start = Number(startText);
-    const end = Number(endText ?? startText);
-    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end >= project.durationInFrames) {
-      fail(`Invalid --frames ${frames} for ${project.durationInFrames} frames`);
+    const frames = arg('frames', `0:${project.durationInFrames}`);
+    const range = parseFrameRange(frames, {durationInFrames: project.durationInFrames});
+    if (range.error) {
+      fail(`Invalid --frames ${frames} for ${project.durationInFrames} frames: ${range.error}`);
     }
+    if (range.legacy) {
+      console.warn(
+        `--frames ${frames} uses the legacy inclusive form; the equivalent half-open range is ${formatFrameRange(range)}`,
+      );
+    }
+    const {start, end} = range;
     const renderScript = path.join(repoRoot, 'factory', 'scripts', 'render-project.mjs');
     const result = spawnSync(
       process.execPath,
@@ -825,7 +830,7 @@ const run = () => {
         '--workspace', workspaceRoot,
         '--config', compileReport.candidatePath,
         '--mode', 'video',
-        '--frames', `${start}-${end}`,
+        '--frames', formatFrameRange(range),
         '--out', 'storyboard-preview.mp4',
       ],
       {cwd: repoRoot, env: process.env, stdio: 'inherit', windowsHide: true},

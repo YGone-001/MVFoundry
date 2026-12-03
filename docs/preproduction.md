@@ -203,7 +203,7 @@ npm run preproduction -- storyboard --project <id> [--new-revision]
 npm run preproduction -- approve-storyboard --project <id> [--revision N]
 npm run preproduction -- report-assets --project <id>
 npm run preproduction -- compile --project <id>
-npm run preproduction -- render-preview --project <id> [--frames A-B]
+npm run preproduction -- render-preview --project <id> [--frames A:B]
 ```
 
 All commands require `--workspace <external-root>` or `MV_WORKSPACE_ROOT`. Exit code 0 means the command completed; 1 means validation/execution failed; 2 means usage error or a deliberately blocked report (missing assets/compile). `--new-revision` writes a revision under `preproduction/revisions/` without replacing an approved active plan/storyboard, and for `approve-beats` it records a new approval revision while preserving the earlier approval file.
@@ -228,7 +228,7 @@ Approval here is a local, structured and re-validated record, not an authenticat
 When compilation is ready:
 
 ```bash
-npm run preproduction -- render-preview --project <id> --frames 0-119
+npm run preproduction -- render-preview --project <id> --frames 0:120
 ```
 
 The command loads `preproduction/project-candidate.json` through the same isolated loader and runs the existing Remotion renderer with the project’s master mix. The candidate’s chapters/shots are therefore the actual shot selection used by the rendered preview. Output is `renders/storyboard-preview.mp4`; generated media remains external.

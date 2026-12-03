@@ -1,6 +1,6 @@
 // Renders a local factory project from MV_WORKSPACE_ROOT.
 // Usage:
-//   node factory/scripts/render-project.mjs --project synthetic-pixel-demo --mode video --frames 0-23
+//   node factory/scripts/render-project.mjs --project synthetic-pixel-demo --mode video --frames 0:24
 //   node factory/scripts/render-project.mjs --project synthetic-layered-demo --mode still --frame 10
 // Requires: npm run factory:build.
 
@@ -11,6 +11,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const require = createRequire(import.meta.url);
+const {formatFrameRange, parseFrameRange} = require('../dist/src/shared/frameRange.js');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
 
@@ -23,7 +24,7 @@ const projectId = arg('project');
 const workspaceRoot = arg('workspace', process.env.MV_WORKSPACE_ROOT);
 const mode = arg('mode', 'video');
 const stillFrame = Number(arg('frame', '0'));
-const frameRange = arg('frames', '0-23');
+const frameRange = arg('frames', '0:24');
 const projectOut = arg('out');
 const configPath = arg('config');
 const concurrency = Number(arg('concurrency', '1'));
@@ -169,6 +170,9 @@ try {
     );
   }
 
+  let renderedStart = stillFrame;
+  let renderedEnd = stillFrame;
+
   if (mode === 'still') {
     await renderStill({
       composition,
@@ -183,12 +187,20 @@ try {
       logLevel: 'warn',
     });
   } else {
-    const [startText, endText] = frameRange.split('-');
-    const start = Number(startText);
-    const end = Number(endText ?? startText);
-    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end >= project.durationInFrames) {
-      throw new Error(`Invalid frame range ${frameRange} for ${project.durationInFrames} frames`);
+    const range = parseFrameRange(frameRange, {durationInFrames: project.durationInFrames});
+    if (range.error) {
+      throw new Error(
+        `Invalid frame range ${frameRange} for ${project.durationInFrames} frames: ${range.error}`,
+      );
     }
+    if (range.legacy) {
+      console.warn(
+        `--frames ${frameRange} uses the legacy inclusive form; the equivalent half-open range is ${formatFrameRange(range)}`,
+      );
+    }
+    const {start, end} = range;
+    renderedStart = start;
+    renderedEnd = end;
 
     const frameDir = safeRecreateDirectory(
       boundary,
@@ -205,15 +217,16 @@ try {
       outputDir: frameDir,
       inputProps: {project: renderProject},
       imageFormat: 'png',
-      frameRange: [start, end],
+      // Remotion's frameRange is inclusive; the CLI range is half-open.
+      frameRange: [start, end - 1],
       puppeteerInstance: browser,
       browserExecutable,
       concurrency,
       logLevel: 'warn',
       onStart: (data) => console.log(`renderFrames: ${data.frameCount} frames, concurrency ${data.resolvedConcurrency}`),
       onFrameUpdate: (rendered, frameIndex) => {
-        if (rendered === 1 || (rendered % 12 === 0) || rendered === end - start + 1) {
-          console.log(`frame ${frameIndex} (${rendered}/${end - start + 1})`);
+        if (rendered === 1 || (rendered % 12 === 0) || rendered === end - start) {
+          console.log(`frame ${frameIndex} (${rendered}/${end - start})`);
         }
       },
     });
@@ -221,9 +234,9 @@ try {
     const rendered = readdirSync(frameDir)
       .filter((name) => name.endsWith('.png'))
       .sort((a, b) => Number(a.match(/(\d+)\.png$/)?.[1] ?? 0) - Number(b.match(/(\d+)\.png$/)?.[1] ?? 0));
-    if (rendered.length !== frameResult.frameCount || rendered.length !== end - start + 1) {
+    if (rendered.length !== frameResult.frameCount || rendered.length !== end - start) {
       throw new Error(
-        `Rendered frame count mismatch: ${rendered.length}, expected ${end - start + 1}`,
+        `Rendered frame count mismatch: ${rendered.length}, expected ${end - start}`,
       );
     }
     rendered.forEach((name, index) => {
@@ -234,12 +247,12 @@ try {
 
     if (!audioMix) throw new Error('Video rendering requires an authoritative audio mix');
     const segmentSamples =
-      frameToSampleIndex(end + 1, audioMix.mixSampleRate, project.config.output.fps) -
+      frameToSampleIndex(end, audioMix.mixSampleRate, project.config.output.fps) -
       frameToSampleIndex(start, audioMix.mixSampleRate, project.config.output.fps);
     const audioSegment = sliceNormalizedMix(
       audioMix.mixWavBytes,
       start,
-      end + 1,
+      end,
       audioMix.mixSampleRate,
       project.config.output.fps,
     );
@@ -340,7 +353,7 @@ try {
       durationInFrames: composition.durationInFrames,
     },
     mode,
-    frameRange: mode === 'still' ? [stillFrame, stillFrame] : frameRange,
+    frameRange: mode === 'still' ? [stillFrame, stillFrame] : [renderedStart, renderedEnd],
     output,
     fingerprint: renderEvidenceFingerprint(project.config, project.durationInFrames),
     bytes: statSync(output).size,
