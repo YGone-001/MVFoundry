@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import type {
   AudioAutomationPoint,
@@ -8,7 +8,8 @@ import type {
   LoadedProject,
 } from '../config/types';
 import {MediaError} from '../errors';
-import {decodeAudioToNormalizedPcm} from '../media/audioDecode';
+import {decodeAudioToNormalizedPcm, type NormalizedAudio} from '../media/audioDecode';
+import {sha256File} from '../media/hash';
 import {encodePcm16Wav, parsePcm16WavBuffer} from '../media/wav';
 import {
   frameToSampleIndex,
@@ -253,6 +254,131 @@ export type AudioMixOutput = {
   report: Record<string, unknown>;
   analysis: AudioAnalysisReport;
   normalizedFiles: string[];
+  normalizedCache: {hits: number; misses: number};
+};
+
+/**
+ * Normalized-PCM cache.
+ *
+ * Decoding through FFmpeg is the expensive part of building a mix (~0.26 s even
+ * for a 2 s source). The decoded bytes depend only on the source bytes, the mix
+ * sample rate, the decode flags and the FFmpeg build, so they are cached under
+ * `cache/audio-normalized/` and reused when all of those still match.
+ *
+ * The cached file is content-addressed (`<role>-<sha256>.wav`) and is re-hashed
+ * before use, so a truncated or replaced file is rebuilt rather than trusted.
+ */
+const NORMALIZED_CACHE_VERSION = 1;
+const NORMALIZED_INDEX = 'index.json';
+
+type NormalizedCacheEntry = {
+  file: string;
+  sha256: string;
+  sampleRate: number;
+  frameCount: number;
+  sourceSha256: string;
+};
+
+type NormalizedCacheIndex = {
+  schemaVersion: 1;
+  entries: Record<string, NormalizedCacheEntry>;
+};
+
+let ffmpegIdentity: string | null = null;
+
+const findOnPath = (name: string): string | null => {
+  const extensions = process.platform === 'win32' ? ['.exe', ''] : [''];
+  for (const directory of (process.env.PATH ?? '').split(path.delimiter)) {
+    if (!directory) continue;
+    for (const extension of extensions) {
+      const candidate = path.join(directory, `${name}${extension}`);
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+};
+
+/**
+ * The decoder is part of the cache key: a different FFmpeg build may decode
+ * differently. Asking `ffmpeg -version` costs ~200 ms on Windows, which would
+ * cancel the saving, so the identity is the resolved binary's size and mtime —
+ * cheap, and it changes when the binary is replaced.
+ */
+const ffmpegBuild = (): string => {
+  if (ffmpegIdentity !== null) return ffmpegIdentity;
+  const binary = findOnPath('ffmpeg');
+  if (!binary) {
+    ffmpegIdentity = 'unresolved';
+    return ffmpegIdentity;
+  }
+  try {
+    const stat = statSync(binary);
+    ffmpegIdentity = `${binary}:${stat.size}:${Math.round(stat.mtimeMs)}`;
+  } catch {
+    ffmpegIdentity = `unresolved:${binary}`;
+  }
+  return ffmpegIdentity;
+};
+
+const readNormalizedIndex = (directory: string): NormalizedCacheIndex => {
+  const file = path.join(directory, NORMALIZED_INDEX);
+  if (!existsSync(file)) return {schemaVersion: 1, entries: {}};
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8')) as NormalizedCacheIndex;
+    if (parsed?.schemaVersion !== 1 || typeof parsed.entries !== 'object' || parsed.entries === null) {
+      return {schemaVersion: 1, entries: {}};
+    }
+    return parsed;
+  } catch {
+    return {schemaVersion: 1, entries: {}};
+  }
+};
+
+const normalizedCacheKey = (
+  role: string,
+  sourceSha256: string,
+  sampleRate: number,
+): string =>
+  `${role}:${sourceSha256}:${sampleRate}:${ffmpegBuild()}:v${NORMALIZED_CACHE_VERSION}`;
+
+const normalizeAudio = (input: {
+  boundary: WriteBoundary;
+  directory: string;
+  index: NormalizedCacheIndex;
+  role: string;
+  sourcePath: string;
+  sourceSha256: string;
+  sampleRate: number;
+}): {audio: NormalizedAudio; cached: boolean} => {
+  const key = normalizedCacheKey(input.role, input.sourceSha256, input.sampleRate);
+  const entry = input.index.entries[key];
+  if (entry) {
+    const file = path.join(input.directory, entry.file);
+    if (existsSync(file)) {
+      const bytes = readFileSync(file);
+      if (sha256File(file) === entry.sha256) {
+        const parsed = parsePcm16WavBuffer(bytes, entry.file);
+        if (parsed.sampleRate === input.sampleRate && parsed.channels === 2) {
+          return {
+            audio: {...parsed, wavBytes: bytes, normalizedSha256: entry.sha256},
+            cached: true,
+          };
+        }
+      }
+    }
+  }
+
+  const audio = decodeAudioToNormalizedPcm(input.sourcePath, input.sampleRate, input.role);
+  const fileName = `${input.role}-${audio.normalizedSha256}.wav`;
+  writeCacheFile(input.boundary, input.directory, fileName, audio.wavBytes);
+  input.index.entries[key] = {
+    file: fileName,
+    sha256: audio.normalizedSha256,
+    sampleRate: audio.sampleRate,
+    frameCount: audio.frameCount,
+    sourceSha256: input.sourceSha256,
+  };
+  return {audio, cached: false};
 };
 
 const writeCacheFile = (
@@ -291,11 +417,20 @@ export const buildProjectAudioMix = (
     'project',
   );
 
-  const master = decodeAudioToNormalizedPcm(project.audioPath, sampleRate, 'master');
-  const normalizedFiles: string[] = [];
-  normalizedFiles.push(
-    writeCacheFile(options.boundary, normalizedDir, `master-${master.normalizedSha256}.wav`, master.wavBytes),
-  );
+  const normalizedIndex = readNormalizedIndex(normalizedDir);
+  const normalizedCache = {hits: 0, misses: 0};
+  const masterResult = normalizeAudio({
+    boundary: options.boundary,
+    directory: normalizedDir,
+    index: normalizedIndex,
+    role: 'master',
+    sourcePath: project.audioPath,
+    sourceSha256: config.audio.sha256,
+    sampleRate,
+  });
+  normalizedCache[masterResult.cached ? 'hits' : 'misses'] += 1;
+  const master = masterResult.audio;
+  const normalizedFiles: string[] = [path.join(normalizedDir, `master-${master.normalizedSha256}.wav`)];
 
   const activeTracks: PcmMixTrack[] = [];
   const trackReports: Array<Record<string, unknown>> = [];
@@ -325,13 +460,18 @@ export const buildProjectAudioMix = (
       });
       continue;
     }
-    const normalized = decodeAudioToNormalizedPcm(asset.absolutePath, sampleRate, track.id);
-    const normalizedPath = writeCacheFile(
-      options.boundary,
-      normalizedDir,
-      `${track.id}-${normalized.normalizedSha256}.wav`,
-      normalized.wavBytes,
-    );
+    const trackResult = normalizeAudio({
+      boundary: options.boundary,
+      directory: normalizedDir,
+      index: normalizedIndex,
+      role: track.id,
+      sourcePath: asset.absolutePath,
+      sourceSha256: asset.sha256,
+      sampleRate,
+    });
+    normalizedCache[trackResult.cached ? 'hits' : 'misses'] += 1;
+    const normalized = trackResult.audio;
+    const normalizedPath = path.join(normalizedDir, `${track.id}-${normalized.normalizedSha256}.wav`);
     normalizedFiles.push(normalizedPath);
     const outputSamples = sampleCountForFrameRange(
       track.startFrame,
@@ -415,6 +555,12 @@ export const buildProjectAudioMix = (
       };
     }
   }
+  writeCacheFile(
+    options.boundary,
+    normalizedDir,
+    NORMALIZED_INDEX,
+    Buffer.from(`${JSON.stringify(normalizedIndex, null, 2)}\n`),
+  );
   const mixWavBytes = encodePcm16Wav(mixResult.samples, sampleRate, 2);
   const mixPath = writeCacheFile(
     options.boundary,
@@ -445,6 +591,7 @@ export const buildProjectAudioMix = (
       sampleRate,
       channels: 2,
       requiredLocalTool: 'ffmpeg',
+      cache: {hits: normalizedCache.hits, misses: normalizedCache.misses},
     },
     durationFrames: project.durationInFrames,
     totalSamples: mixResult.totalSamples,
@@ -507,6 +654,7 @@ export const buildProjectAudioMix = (
     report,
     analysis,
     normalizedFiles,
+    normalizedCache,
   };
 };
 

@@ -25,7 +25,7 @@ Owns the generic frame-to-pixels engine in `factory/`. Song-specific scenes and 
 - FFmpeg/FFprobe availability for non-WAV probing, normalization and muxing.
 - Frame-domain chapters and shots using half-open ranges.
 - Target output profile and render settings.
-- For legacy work, the untouched `src/index.ts`, `src/debug/index.ts`, scenes and production data.
+- For existing work, the composition registered in `factory/src/entry.tsx` (`MV-Factory`) and its project data; there is no legacy `src/index.ts` or `src/debug/index.ts`.
 
 ## Required workflow
 
@@ -44,7 +44,7 @@ Owns the generic frame-to-pixels engine in `factory/`. Song-specific scenes and 
 13. Restrict destructive cleanup to strict descendants of `<project>/cache`; never delete the cache root, project root, source audio, approved assets or declared module sources.
 14. Preserve the master duration/frame clock. Do not retime visuals or audio. Build the authoritative audio mix described below; never mux the raw master and a separate Remotion audio path as competing final authorities.
 15. Render lossless frames and encode deterministically; verify actual output with ffprobe.
-16. Keep the legacy compositions registered and do not rewrite S01-S10 during engine work.
+16. Keep the `MV-Factory` composition registered in `factory/src/entry.tsx` and do not rename or restructure it during engine work.
 17. Add or update frame-boundary, write-boundary, sampling-isolation, module hash/trust/link and runtime-binding tests before replacing routing logic.
 18. Keep CI engine-only; do not upload media or production artifacts. Run `verify:modules` for real bundle and still-render evidence; report video rendering NOT RUN when FFmpeg is unavailable.
 19. For Video/Hybrid media, verify SHA256 and FFprobe metadata before rendering: local MP4/H.264, constant frame rate, zero rotation, readable duration, audio presence and supported dimensions. Reject VFR/rotated/corrupt/unsupported sources; layer assets must be approved 8-bit alpha PNGs.

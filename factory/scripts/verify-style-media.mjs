@@ -19,6 +19,7 @@ import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeF
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {writeRgbaPng} from './support/png.mjs';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {deflateSync} from 'node:zlib';
 
@@ -34,60 +35,6 @@ const fail = (message) => {
   throw new Error(message);
 };
 
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n += 1) {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-
-const crc32 = (buffer) => {
-  let crc = 0xffffffff;
-  for (const byte of buffer) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
-};
-
-const pngChunk = (type, data) => {
-  const name = Buffer.from(type, 'ascii');
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length, 0);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(Buffer.concat([name, data])), 0);
-  return Buffer.concat([length, name, data, crc]);
-};
-
-const writePng = (file, width, height, paint) => {
-  const raw = Buffer.alloc((width * 4 + 1) * height);
-  for (let y = 0; y < height; y += 1) {
-    const row = y * (width * 4 + 1);
-    raw[row] = 0;
-    for (let x = 0; x < width; x += 1) {
-      const [r, g, b, a] = paint(x, y);
-      const index = row + 1 + x * 4;
-      raw[index] = r;
-      raw[index + 1] = g;
-      raw[index + 2] = b;
-      raw[index + 3] = a;
-    }
-  }
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8;
-  header[9] = 6;
-  writeFileSync(
-    file,
-    Buffer.concat([
-      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-      pngChunk('IHDR', header),
-      pngChunk('IDAT', deflateSync(raw, {level: 9})),
-      pngChunk('IEND', Buffer.alloc(0)),
-    ]),
-  );
-};
 
 const WIDTH = 640;
 const HEIGHT = 360;
@@ -99,11 +46,11 @@ const PARALLAX_END = 47;
 const STRIPE = 44;
 
 const stripeLayer = (file, color, centreY) => {
-  writePng(file, WIDTH, HEIGHT, (x, y) => {
+  writeRgbaPng(file, {width: WIDTH, height: HEIGHT, paint: (x, y) => {
     const insideX = x >= WIDTH / 2 - STRIPE / 2 && x < WIDTH / 2 + STRIPE / 2;
     const insideY = y >= centreY - STRIPE / 2 && y < centreY + STRIPE / 2;
     return insideX && insideY ? [color[0], color[1], color[2], 255] : [0, 0, 0, 0];
-  });
+  }});
 };
 
 const writeFixtures = () => {
@@ -114,11 +61,11 @@ const writeFixtures = () => {
   mkdirSync(path.join(projectDir, 'scenes'), {recursive: true});
 
   const backgroundFile = path.join(projectDir, 'assets', 'plates', 'background.png');
-  writePng(backgroundFile, WIDTH, HEIGHT, (x, y) => {
+  writeRgbaPng(backgroundFile, {width: WIDTH, height: HEIGHT, paint: (x, y) => {
     const value = 12 + Math.round((y / HEIGHT) * 16);
     const grid = x % 64 === 0 || y % 64 === 0 ? 8 : 0;
     return [value + grid, value + 6 + grid, value + 12 + grid, 255];
-  });
+  }});
 
   const midFile = path.join(projectDir, 'assets', 'layers', 'midground.png');
   const subjectFile = path.join(projectDir, 'assets', 'layers', 'subject.png');

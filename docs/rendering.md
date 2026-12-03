@@ -99,6 +99,17 @@ Every render also records `timings` in `reports/render-<project>-<mode>.json`, a
 
 The split exists because a single wall-clock number hides the fixed cost. A measured 48-frame 1080p run spends roughly 4.8 s in frame rendering, 4.5-4.8 s in bundling, 1.8-2.8 s in browser startup and 0.5 s in encoding, so more than half of the wall clock is not frame work. Treat any render optimisation claim as unproven until the stage numbers move.
 
+## Audio normalization reuse
+
+Decoding through FFmpeg is the expensive part of building the mix, so the normalized PCM is cached under `<project>/cache/audio-normalized/`. `index.json` maps `role:sourceSha256:sampleRate:<ffmpeg identity>:<cache version>` to the content-addressed file `<role>-<sha256>.wav`.
+
+- On a hit the cached file is re-hashed and parsed; a digest mismatch, a truncated file, a wrong sample rate or an unreadable index falls back to decoding.
+- The FFmpeg identity is the resolved binary's path, size and mtime, not `ffmpeg -version` (that costs ~200 ms on Windows and would cancel the saving).
+- Bump `NORMALIZED_CACHE_VERSION` in `factory/src/audio/mixer.ts` if the decode flags change.
+- The mix report records `normalization.cache: {hits, misses}`, so a reuse claim is checkable.
+
+Measured on `synthetic-pixel-demo` (1080p, 24 frames): `audioMixMs` 251.9 cold versus 25.9 warm, with an identical `mixSha256`.
+
 ## Bundle reuse
 
 A render reuses the previous bundle only when every input that can change it is byte-identical. The fingerprint covers the engine sources and `package.json` (which pins the Remotion version), the generated entry, the SHA256 of every verified staged module, and the staged public directory (Remotion copies it into the bundle). The bundle tree itself is hashed and compared with the digest recorded in `cache/engine-bundle/bundle-meta.json`.
