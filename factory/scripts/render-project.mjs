@@ -7,6 +7,7 @@
 import {execFileSync} from 'node:child_process';
 import {copyFileSync, existsSync, readdirSync, renameSync, statSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {availableParallelism} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -27,7 +28,11 @@ const stillFrame = Number(arg('frame', '0'));
 const frameRange = arg('frames', '0:24');
 const projectOut = arg('out');
 const configPath = arg('config');
-const concurrency = Number(arg('concurrency', '1'));
+// Frame rendering scales until about four workers on this class of host and
+// then flattens; the default stays bounded so a small CI runner is not
+// oversubscribed. `--concurrency` overrides it for benchmarking.
+const DEFAULT_CONCURRENCY = Math.min(4, Math.max(1, availableParallelism()));
+const concurrency = Number(arg('concurrency', String(DEFAULT_CONCURRENCY)));
 
 if (!projectId) {
   console.error('--project is required');
@@ -39,6 +44,10 @@ if (!workspaceRoot) {
 }
 if (!['video', 'still'].includes(mode)) {
   console.error('--mode must be video or still');
+  process.exit(2);
+}
+if (!Number.isInteger(concurrency) || concurrency < 1) {
+  console.error('--concurrency must be a positive integer');
   process.exit(2);
 }
 
@@ -397,6 +406,7 @@ try {
       durationInFrames: composition.durationInFrames,
     },
     mode,
+    concurrency: mode === 'still' ? null : concurrency,
     frameRange: mode === 'still' ? [stillFrame, stillFrame] : [renderedStart, renderedEnd],
     output,
     fingerprint: renderEvidenceFingerprint(project.config, project.durationInFrames),

@@ -99,6 +99,19 @@ Every render also records `timings` in `reports/render-<project>-<mode>.json`, a
 
 The split exists because a single wall-clock number hides the fixed cost. A measured 48-frame 1080p run spends roughly 4.8 s in frame rendering, 4.5-4.8 s in bundling, 1.8-2.8 s in browser startup and 0.5 s in encoding, so more than half of the wall clock is not frame work. Treat any render optimisation claim as unproven until the stage numbers move.
 
+### Frame-render concurrency
+
+`--concurrency` sets Remotion's frame workers. The default is `min(4, availableParallelism())`, so a small CI runner is not oversubscribed and a workstation still gets parallel frames. Measured on a 16-core host, 48 frames, warm bundle and audio cache:
+
+| Workers | `renderFramesMs` | Speed-up | Subprocess wall clock |
+|---|---|---|---|
+| 1 | 4349.7 | 1.00x | 8090.8 |
+| 2 | 2318.1 | 1.88x | 5957.6 |
+| 4 | 1604.5 | 2.71x | 5047.8 |
+| 8 | 1303.5 | 3.34x | 4845.9 |
+
+All four runs produced byte-identical MP4 output (same SHA256), so concurrency changes scheduling only. Beyond four workers the curve flattens; raise it explicitly with `--concurrency` when the host is idle and the range is long.
+
 ## Audio normalization reuse
 
 Decoding through FFmpeg is the expensive part of building the mix, so the normalized PCM is cached under `<project>/cache/audio-normalized/`. `index.json` maps `role:sourceSha256:sampleRate:<ffmpeg identity>:<cache version>` to the content-addressed file `<role>-<sha256>.wav`.

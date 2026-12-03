@@ -6,7 +6,7 @@
 //
 // Usage:
 //   node factory/scripts/benchmark-render.mjs --workspace <root> --project <id> \
-//     [--frames 0:48] [--mode video] [--out perf.mp4]
+//     [--frames 0:48] [--mode video] [--out perf.mp4] [--concurrency 1]
 // Requires: npm run build and an available Remotion browser.
 
 import {spawnSync} from 'node:child_process';
@@ -33,6 +33,7 @@ const frames = arg('frames', '0:48');
 const mode = arg('mode', 'video');
 const out = arg('out', `perf-${Date.now()}.mp4`);
 const frame = arg('frame', '24');
+const concurrency = Number(arg('concurrency', '1'));
 
 if (!workspace || !projectId) {
   console.error('--workspace and --project are required');
@@ -40,6 +41,10 @@ if (!workspace || !projectId) {
 }
 if (!['video', 'still'].includes(mode)) {
   console.error('--mode must be video or still');
+  process.exit(2);
+}
+if (!Number.isInteger(concurrency) || concurrency < 1) {
+  console.error('--concurrency must be a positive integer');
   process.exit(2);
 }
 
@@ -64,6 +69,8 @@ const result = spawnSync(
     ...(mode === 'video' ? ['--frames', formatFrameRange(range)] : ['--frame', frame]),
     '--out',
     out,
+    '--concurrency',
+    String(concurrency),
   ],
   {cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true},
 );
@@ -91,6 +98,7 @@ console.log(JSON.stringify({
   workspace,
   mode,
   frames: frameCount,
+  concurrency,
   elapsedMs: Number(elapsedMs.toFixed(1)),
   stages: timings,
   bundleReused,
