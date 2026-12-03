@@ -1,6 +1,8 @@
 import type {LoadedProject, SceneParams} from '../config/types';
 import {PreproductionError} from '../errors';
 import {DEFAULT_SCENE_REGISTRY} from '../scenes/registry';
+import {shotParamKeysFor} from '../scenes/shotParams';
+import {getStyleProfile} from '../style/catalog';
 import type {
   AnnotationDocument,
   ApprovedBeatGrid,
@@ -212,16 +214,42 @@ const rendererParams = (
   index: number,
 ): SceneParams => {
   const palette = input.brief.palette.length > 0 ? input.brief.palette : ['#0B1B2B', '#2EC4B6', '#FF9F1C'];
-  const params: SceneParams = {
+  const candidates: SceneParams = {
     background: pick(palette, index, palette[0]),
     accent: pick(palette, index + 1, palette[1 % palette.length]),
     secondary: pick(palette, index + 2, palette[2 % palette.length]),
     motion: 1.5 + (index % 4) * 0.6,
   };
   if (renderer === 'pixel-canvas') {
-    params.bars = 4 + (index % 5);
+    candidates.bars = 4 + (index % 5);
+  }
+  // Only emit keys the target renderer actually reads. A media renderer that
+  // never reads `secondary` must not receive it, and a typo cannot slip in here.
+  const allowed = shotParamKeysFor(renderer);
+  const params: SceneParams = {};
+  for (const key of Object.keys(candidates) as Array<keyof SceneParams>) {
+    if (!allowed.includes(key)) continue;
+    const value = candidates[key];
+    if (value !== undefined) (params as Record<string, unknown>)[key] = value;
   }
   return params;
+};
+
+const GENERIC_MOVEMENTS = ['slow push in', 'lateral drift', 'locked frame', 'gentle pull back'];
+
+/**
+ * Movement is prose, but it still has to belong to the selected style. A style
+ * that says "cuts are panel transitions, not physical camera moves" must not be
+ * handed a handheld follow by a fixed modulo. When a style is selected, its own
+ * camera and motion vocabulary is the only source; the generic list is the
+ * legacy fallback for projects without a style.
+ */
+export const movementVocabulary = (styleId: string | undefined): readonly string[] => {
+  const profile = styleId ? getStyleProfile(styleId) : undefined;
+  const styled = profile
+    ? [...profile.motion, ...profile.camera].filter((entry) => entry.trim() !== '')
+    : [];
+  return styled.length > 0 ? styled : GENERIC_MOVEMENTS;
 };
 
 const nearest = (values: number[], target: number, minimum: number, maximum: number): number | null => {
@@ -300,7 +328,7 @@ const makeShotsForSection = (
     const mood = pick(input.brief.moodProgression, shotIndex, section.label);
     const camera = pick(input.brief.cameraLanguage, shotIndex, 'steady observational framing');
     const movement = pick(
-      ['slow push in', 'lateral drift', 'locked frame', 'gentle pull back', 'handheld follow'],
+      movementVocabulary(input.project.config.visual.style?.id),
       shotIndex,
       'slow push in',
     );

@@ -1,4 +1,5 @@
 import {ConfigValidationError} from '../errors';
+import {createSchema} from '../shared/schema';
 import {durationFramesFromSeconds, DURATION_POLICIES} from './duration';
 import {parseSceneModules} from './sceneModules';
 import {PROJECT_SCENE_RENDERER_PREFIX} from '../scenes/external/constants';
@@ -12,6 +13,7 @@ import {
   type VisualStyleProfile,
 } from '../style/catalog';
 import {isRegisteredTheme, THEME_IDS} from '../style/themes';
+import {shotParamKeysFor, unsupportedShotParamKeys} from '../scenes/shotParams';
 import {
   CAMERA_AMPLITUDE_LIMIT,
   LAYER_MOTION_LIMIT,
@@ -88,54 +90,22 @@ function fail(message: string): never {
   throw new ConfigValidationError(message);
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const record = (value: unknown, field: string): Record<string, unknown> => {
-  if (!isRecord(value)) fail(`${field} must be an object`);
-  return value;
-};
-
-const text = (value: unknown, field: string): string => {
-  if (typeof value !== 'string' || value.trim() === '') fail(`${field} must be a non-empty string`);
-  return value;
-};
-
-const optionalText = (value: unknown, field: string): string | undefined => {
-  if (value === undefined) return undefined;
-  return text(value, field);
-};
-
-const integer = (value: unknown, field: string, minimum = 0): number => {
-  if (!Number.isInteger(value) || (value as number) < minimum) {
-    fail(`${field} must be an integer >= ${minimum}`);
-  }
-  return value as number;
-};
-
-const number = (value: unknown, field: string): number => {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    fail(`${field} must be a finite number`);
-  }
-  return value;
-};
-
-const boolean = (value: unknown, field: string): boolean => {
-  if (typeof value !== 'boolean') fail(`${field} must be a boolean`);
-  return value;
-};
-
-const array = (value: unknown, field: string): unknown[] => {
-  if (!Array.isArray(value)) fail(`${field} must be an array`);
-  return value;
-};
-
-const oneOf = <T extends string>(value: unknown, allowed: readonly T[], field: string): T => {
-  if (typeof value !== 'string' || !allowed.includes(value as T)) {
-    fail(`${field} must be one of: ${allowed.join(', ')}`);
-  }
-  return value as T;
-};
+const schema = createSchema(fail, {numberMessage: 'must be a finite number'});
+const {
+  record,
+  text,
+  optionalText,
+  integer,
+  number,
+  boolean,
+  array,
+  oneOf,
+  assertKeys,
+  uniqueIds,
+  numberInRange,
+  optionalNumberInRange,
+  optionalNumber,
+} = schema;
 
 const relativePath = (value: unknown, field: string): string => {
   const result = text(value, field);
@@ -147,16 +117,18 @@ const relativePath = (value: unknown, field: string): string => {
   return result;
 };
 
-const uniqueIds = (items: Array<{id: string}>, field: string): void => {
-  const seen = new Set<string>();
-  for (const item of items) {
-    if (seen.has(item.id)) fail(`${field} contains duplicate id ${item.id}`);
-    seen.add(item.id);
-  }
-};
-
-const validateParams = (value: unknown, field: string): SceneParams => {
+const validateParams = (value: unknown, field: string, renderer: string): SceneParams => {
   const params = record(value, field);
+  const unsupported = unsupportedShotParamKeys(params, renderer);
+  if (unsupported.length > 0) {
+    const allowed = shotParamKeysFor(renderer);
+    fail(
+      `${field} contains unsupported key ${unsupported[0]} for renderer ${renderer}` +
+        (allowed.length > 0
+          ? `; allowed keys: ${allowed.join(', ')}`
+          : '; this renderer reads no shot params'),
+    );
+  }
   const result: SceneParams = {};
   result.background = optionalText(params.background, `${field}.background`);
   result.accent = optionalText(params.accent, `${field}.accent`);
@@ -248,16 +220,6 @@ const validateCue = (value: unknown, index: number, fps: number, durationInFrame
   };
 };
 
-const assertKeys = (
-  value: Record<string, unknown>,
-  allowed: readonly string[],
-  field: string,
-): void => {
-  for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) fail(`${field} contains unsupported key ${key}`);
-  }
-};
-
 const assertApprovedAssetKind = (
   assetById: ReadonlyMap<string, ProjectAsset>,
   assetId: string,
@@ -273,11 +235,6 @@ const assertApprovedAssetKind = (
     fail(`${field} requires asset kind ${kind}, received ${asset.kind}`);
   }
   return asset;
-};
-
-const optionalNumber = (value: unknown, field: string, fallback: number): number => {
-  if (value === undefined) return fallback;
-  return number(value, field);
 };
 
 const validateVideoSource = (
@@ -402,27 +359,6 @@ const validateOverlay = (value: unknown, field: string): HybridOverlayConfig => 
   const color = optionalText(overlay.color, `${field}.color`);
   return {kind, intensity, color};
 };
-
-const numberInRange = (
-  value: unknown,
-  field: string,
-  minimum: number,
-  maximum: number,
-): number => {
-  const parsed = number(value, field);
-  if (parsed < minimum || parsed > maximum) {
-    fail(`${field} must be in [${minimum}, ${maximum}], received ${parsed}`);
-  }
-  return parsed;
-};
-
-const optionalNumberInRange = (
-  value: unknown,
-  field: string,
-  fallback: number,
-  minimum: number,
-  maximum: number,
-): number => (value === undefined ? fallback : numberInRange(value, field, minimum, maximum));
 
 const color = (value: unknown, field: string): string => {
   const parsed = text(value, field);
@@ -1291,7 +1227,7 @@ const validateShot = (
   if (isMediaRenderer && shot.media === undefined) {
     fail(`${field}.media is required for the ${renderer} renderer`);
   }
-  const params = validateParams(shot.params, `${field}.params`);
+  const params = validateParams(shot.params, `${field}.params`, renderer);
   if (isMediaRenderer && params.assetId) {
     fail(`${field}.params.assetId is not allowed for ${renderer}; use media.assetId`);
   }

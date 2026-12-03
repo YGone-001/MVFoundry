@@ -64,8 +64,7 @@
           "endFrame": 24,
           "renderer": "video",
           "params": {
-            "background": "#05080D",
-            "accent": "#2EC4B6"
+            "background": "#05080D"
           },
           "media": {
             "kind": "video",
@@ -90,8 +89,7 @@
           "endFrame": 48,
           "renderer": "video",
           "params": {
-            "background": "#0B1B2B",
-            "accent": "#FF9F1C"
+            "background": "#0B1B2B"
           },
           "media": {
             "kind": "video",

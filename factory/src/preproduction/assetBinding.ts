@@ -1,3 +1,4 @@
+import {PROJECT_SCENE_RENDERER_PREFIX} from '../scenes/external/constants';
 import type {AssetRequirementKind} from './types';
 
 /**
@@ -15,11 +16,17 @@ import type {AssetRequirementKind} from './types';
  *   depth/pose cutouts. A direct `project.json` 2.5D shot can also carry a video
  *   background, but the planned authoring path does not emit a video requirement,
  *   so intake stays on the two kinds it can produce.
+ * - A declared project module (`project:*`) receives approved `image` plates and
+ *   RGBA `layer` cutouts through `publicAssets`. The module's own `assets`
+ *   declaration remains the authority for what it actually reads.
  */
 export const requirementSupportsRenderer = (
   kind: AssetRequirementKind,
   renderer: string,
 ): boolean => {
+  if (renderer.startsWith(PROJECT_SCENE_RENDERER_PREFIX)) {
+    return kind === 'image' || kind === 'layer';
+  }
   switch (renderer) {
     case 'layered-canvas':
       return kind === 'image';

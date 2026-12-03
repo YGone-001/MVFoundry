@@ -1,4 +1,5 @@
 import {PreproductionError} from '../errors';
+import {createSchema} from '../shared/schema';
 import type {CameraMoveConfig, MediaFit, ProjectAsset, ProjectAssetKind} from '../config/types';
 import type {
   AnnotationDocument,
@@ -88,43 +89,20 @@ function fail(message: string): never {
   throw new PreproductionError(message);
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const record = (value: unknown, field: string): Record<string, unknown> => {
-  if (!isRecord(value)) fail(`${field} must be an object`);
-  return value;
-};
-
-const text = (value: unknown, field: string): string => {
-  if (typeof value !== 'string' || value.trim() === '') fail(`${field} must be a non-empty string`);
-  return value;
-};
-
-const optionalText = (value: unknown, field: string): string | undefined =>
-  value === undefined ? undefined : text(value, field);
-
-const integer = (value: unknown, field: string, minimum = 0): number => {
-  if (!Number.isInteger(value) || (value as number) < minimum) {
-    fail(`${field} must be an integer >= ${minimum}`);
-  }
-  return value as number;
-};
-
-const number = (value: unknown, field: string): number => {
-  if (typeof value !== 'number' || !Number.isFinite(value)) fail(`${field} must be finite`);
-  return value;
-};
-
-const boolean = (value: unknown, field: string): boolean => {
-  if (typeof value !== 'boolean') fail(`${field} must be a boolean`);
-  return value;
-};
-
-const array = (value: unknown, field: string): unknown[] => {
-  if (!Array.isArray(value)) fail(`${field} must be an array`);
-  return value;
-};
+const schema = createSchema(fail, {numberMessage: 'must be finite'});
+const {
+  record,
+  text,
+  optionalText,
+  integer,
+  number,
+  boolean,
+  array,
+  oneOf,
+  assertKeys,
+  uniqueIds,
+  bounded,
+} = schema;
 
 const textArray = (value: unknown, field: string, maximum = 64): string[] => {
   if (value === undefined) return [];
@@ -133,33 +111,12 @@ const textArray = (value: unknown, field: string, maximum = 64): string[] => {
   return items.map((item, index) => text(item, `${field}[${index}]`));
 };
 
-const oneOf = <T extends string>(value: unknown, allowed: readonly T[], field: string): T => {
-  if (typeof value !== 'string' || !allowed.includes(value as T)) {
-    fail(`${field} must be one of: ${allowed.join(', ')}`);
-  }
-  return value as T;
-};
-
 const approval = (value: unknown, field: string): ApprovalStatus =>
   oneOf(value, APPROVALS, field);
 
 const userSource = (value: unknown, field: string): 'user' => {
   if (value !== 'user') fail(`${field} must be "user" for manual annotations`);
   return 'user';
-};
-
-const assertKeys = (value: Record<string, unknown>, allowed: readonly string[], field: string): void => {
-  for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) fail(`${field} contains unsupported key ${key}`);
-  }
-};
-
-const uniqueIds = (items: Array<{id: string}>, field: string): void => {
-  const seen = new Set<string>();
-  for (const item of items) {
-    if (seen.has(item.id)) fail(`${field} contains duplicate id ${item.id}`);
-    seen.add(item.id);
-  }
 };
 
 const assertFrameTime = (frame: number, timeSeconds: number, fps: number, field: string): void => {
@@ -385,14 +342,6 @@ const validateMediaTransform = (
     fail(`${field}.scale must be greater than 0 and at most ${PARALLAX_BG_SCALE_MAX}`);
   }
   return {fit, positionX, positionY, scale};
-};
-
-const bounded = (value: unknown, field: string, minimum: number, maximum: number): number => {
-  const parsed = number(value, field);
-  if (parsed < minimum || parsed > maximum) {
-    fail(`${field} must be in [${minimum}, ${maximum}]`);
-  }
-  return parsed;
 };
 
 const PLANNED_PARALLAX_ROLES = ['midground', 'subject', 'foreground'] as const;

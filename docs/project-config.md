@@ -202,9 +202,12 @@ The policy is part of the project contract. The engine never assumes 4919 frames
 |---|---|---|---|
 | `pixel-canvas` | `visual.pixel.internalWidth × internalHeight` | `visual.pixel.samplingFps` | `background`, `accent`, `secondary`, `bars`, `motion`, `label` |
 | `layered-canvas` | output width × height | output fps | `background`, `accent`, `secondary`, `assetId`, `motion`, `label`, and the optional image grading controls `washTop`, `washBottom`, `overlayOpacity`, `lineOpacity`, `grainOpacity` (0–1) |
-| `video` | output | output fps | `params` plus required shot-level `media` |
-| `hybrid` | output | output fps | `params` plus required shot-level `media` with layers |
-| `project:<id>` | module declaration (`output`, `project-pixel` or custom) | module declaration | `params` plus JSON-safe `moduleParams` validated by the module |
+| `video` | output | output fps | `background` (plus required shot-level `media`; `assetId` here is rejected — use `media.assetId`) |
+| `hybrid` | output | output fps | `background`, `accent` (plus required shot-level `media` with layers; `assetId` here is rejected) |
+| `parallax-2p5d` | output | output fps | `background` (composition comes from `media`) |
+| `project:<id>` | module declaration (`output`, `project-pixel` or custom) | module declaration | the shared scene params (`background`, `accent`, `secondary`, `assetId`, `label`, `motion`) plus JSON-safe `moduleParams` validated by the module |
+
+`params` is a closed per-renderer channel. A key the renderer does not read is rejected with the renderer name and the allowed keys instead of being dropped, so a typo such as `backgroud` fails at validation rather than rendering with defaults. Custom module parameters belong in `moduleParams`, not `params`.
 
 Declarative projects remain valid without `sceneModules`. A project-local module is executable code and requires the explicit approval contract described in §4.1. Video and Hybrid shot media are described in §4.2.
 

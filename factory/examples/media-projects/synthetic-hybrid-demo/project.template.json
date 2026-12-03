@@ -65,8 +65,7 @@
           "renderer": "hybrid",
           "params": {
             "background": "#05080D",
-            "accent": "#2EC4B6",
-            "secondary": "#FF9F1C"
+            "accent": "#2EC4B6"
           },
           "media": {
             "kind": "hybrid",
@@ -112,8 +111,7 @@
           "renderer": "hybrid",
           "params": {
             "background": "#0B1B2B",
-            "accent": "#FF9F1C",
-            "secondary": "#2EC4B6"
+            "accent": "#FF9F1C"
           },
           "media": {
             "kind": "hybrid",

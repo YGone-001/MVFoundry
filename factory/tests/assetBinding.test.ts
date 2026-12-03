@@ -24,8 +24,18 @@ test('existing renderer binding rules are unchanged', () => {
   assert.equal(requirementSupportsRenderer('image', 'hybrid'), false);
 });
 
+test('declared project modules accept image plates and RGBA layers', () => {
+  for (const renderer of ['project:aurora', 'project:style-gallery', 'project:a-b_c']) {
+    assert.equal(requirementSupportsRenderer('image', renderer), true, renderer);
+    assert.equal(requirementSupportsRenderer('layer', renderer), true, renderer);
+    assert.equal(requirementSupportsRenderer('video', renderer), false, renderer);
+    assert.equal(requirementSupportsRenderer('scene-module', renderer), false, renderer);
+    assert.equal(requirementSupportsRenderer('existing-asset', renderer), false, renderer);
+  }
+});
+
 test('unknown renderers are refused instead of inferring a binding', () => {
-  for (const renderer of ['pixel-canvas', 'project:scene', 'svg', 'html', 'three', '']) {
+  for (const renderer of ['pixel-canvas', 'svg', 'html', 'three', '']) {
     assert.equal(requirementSupportsRenderer('image', renderer), false, renderer);
     assert.equal(requirementSupportsRenderer('layer', renderer), false, renderer);
     assert.equal(requirementSupportsRenderer('video', renderer), false, renderer);

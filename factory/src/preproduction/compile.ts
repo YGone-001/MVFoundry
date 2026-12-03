@@ -15,6 +15,7 @@ import type {
 import {validateProjectConfig} from '../config/validate';
 import {PreproductionError} from '../errors';
 import {sha256File} from '../media/hash';
+import {PROJECT_SCENE_RENDERER_PREFIX} from '../scenes/external/constants';
 import {DEFAULT_SCENE_REGISTRY} from '../scenes/registry';
 import {resolveProjectRelativePath} from '../workspace/guard';
 import type {WriteBoundary} from '../workspace/writeBoundary';
@@ -436,14 +437,18 @@ export const buildCandidateProject = (input: {
           requirement.kind === 'image' ||
           (requirement.kind === 'existing-asset' && bound?.kind === 'image')
         ) {
-          if (storyShot.renderer !== 'layered-canvas') {
+          const isModuleRenderer = storyShot.renderer.startsWith(PROJECT_SCENE_RENDERER_PREFIX);
+          if (storyShot.renderer !== 'layered-canvas' && !isModuleRenderer) {
             throw new PreproductionError(
-              `Image requirement ${requirement.id} is only supported by the layered-canvas renderer`,
+              `Image requirement ${requirement.id} is only supported by the layered-canvas renderer or a declared project scene module`,
             );
           }
           if (!bound) {
             throw new PreproductionError(`Image requirement ${requirement.id} is not fulfilled`);
           }
+          // The plate is staged into publicAssets and composited behind the
+          // module canvas. A module that must sample pixels declares the asset
+          // in its own `assets` list instead.
           params.assetId = bound.id;
           continue;
         }
