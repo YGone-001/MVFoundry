@@ -26,6 +26,7 @@ const repoRoot = path.resolve(here, '..', '..');
 const keep = process.argv.includes('--keep');
 
 const {STYLE_IDS} = require('../dist/src/style/catalog.js');
+const {pixelGridForStyle} = require('../dist/src/style/pixelGrid.js');
 const STYLES = [...STYLE_IDS];
 const FRAME = 24;
 const WIDTH = 640;
@@ -33,6 +34,13 @@ const HEIGHT = 360;
 const FPS = 24;
 const DURATION_SECONDS = 2;
 const DURATION_FRAMES = FPS * DURATION_SECONDS;
+
+// The pixel style must render on the project's integer pixel grid, not at output
+// resolution. 160x90 upscaled 4x to 640x360 gives an exact, checkable grid.
+const PIXEL_STYLE = 'retro-pixel';
+const PIXEL_GRID = pixelGridForStyle(PIXEL_STYLE, {width: WIDTH, height: HEIGHT});
+const PIXEL_BLOCK = WIDTH / PIXEL_GRID.internalWidth;
+const PIXEL_CONTROL = 'style-retro-pixel-unpixelated.png';
 
 const workspace = mkdtempSync(path.join(tmpdir(), 'mv-style-verify-'));
 const projectId = 'synthetic-style-gallery-demo';
@@ -88,8 +96,13 @@ const baseConfig = JSON.parse(
 
 let audioSha = null;
 
-const writeProject = (styleId) => {
+const writeProject = (styleId, options = {}) => {
   const config = JSON.parse(JSON.stringify(baseConfig));
+  // The pixel style is declared on the project pixel grid; every other style
+  // renders at output resolution. `pixelated` stays a separate flag so the
+  // negative control can keep the same canvas size with smoothing enabled.
+  const pixelGrid = styleId === PIXEL_STYLE;
+  const pixelated = options.pixelated ?? pixelGrid;
   config.projectId = projectId;
   config.song = {title: 'Synthetic Six-Style Verification', artist: 'MVFoundry Synthetic Fixture'};
   config.audio = {
@@ -106,6 +119,7 @@ const writeProject = (styleId) => {
     styleProfile: styleId,
     defaultRenderer: 'project:style-gallery',
     style: {id: styleId},
+    ...(pixelGrid ? {pixel: {...PIXEL_GRID}} : {}),
   };
   config.chapters = [
     {
@@ -133,9 +147,9 @@ const writeProject = (styleId) => {
       contractVersion: 1,
       sha256: sha(readFileSync(modulePath)),
       trust: 'user-authored-approved',
-      canvas: {mode: 'output'},
-      samplingFps: 'output',
-      pixelated: false,
+      canvas: {mode: pixelGrid ? 'project-pixel' : 'output'},
+      samplingFps: pixelGrid ? 'project-pixel' : 'output',
+      pixelated,
       label: 'Synthetic six-style gallery',
       description: 'One module, six registered visual styles, synthetic verification only.',
       styleIds: [styleId],
@@ -211,6 +225,45 @@ const pixelDifferenceRatio = (a, b) => {
   return differing / a.length;
 };
 
+/**
+ * Integer pixel grid evidence. With a 160x90 canvas upscaled 4x, every 4x4
+ * output block must be exactly one colour. A smoothed upscale blends across
+ * block edges, so the same measurement collapses on the negative control.
+ */
+const pixelGridStats = (pixels, width, height, block) => {
+  let blocks = 0;
+  let uniformBlocks = 0;
+  const colours = new Set();
+  for (let by = 0; by < height; by += block) {
+    for (let bx = 0; bx < width; bx += block) {
+      blocks += 1;
+      const first = (by * width + bx) * 3;
+      colours.add(`${pixels[first]},${pixels[first + 1]},${pixels[first + 2]}`);
+      let same = true;
+      for (let y = by; y < Math.min(by + block, height) && same; y += 1) {
+        for (let x = bx; x < Math.min(bx + block, width); x += 1) {
+          const index = (y * width + x) * 3;
+          if (
+            pixels[index] !== pixels[first] ||
+            pixels[index + 1] !== pixels[first + 1] ||
+            pixels[index + 2] !== pixels[first + 2]
+          ) {
+            same = false;
+            break;
+          }
+        }
+      }
+      if (same) uniformBlocks += 1;
+    }
+  }
+  return {
+    blocks,
+    uniformBlocks,
+    uniformRatio: blocks === 0 ? 0 : uniformBlocks / blocks,
+    distinctColours: colours.size,
+  };
+};
+
 const structuralDifferenceRatio = (a, b, width, height) => {
   const edgesA = edgeMap(a, width, height);
   const edgesB = edgeMap(b, width, height);
@@ -252,6 +305,13 @@ const summarize = () => {
 
   const deterministic = sha(pixels.get(STYLES[0])) === sha(repeat);
   const sizeOk = STYLES.every((styleId) => pixels.get(styleId).length === WIDTH * HEIGHT * 3);
+  const grid = pixelGridStats(pixels.get(PIXEL_STYLE), WIDTH, HEIGHT, PIXEL_BLOCK);
+  const controlGrid = pixelGridStats(
+    rawPixels(path.join(projectDir, 'renders', PIXEL_CONTROL)),
+    WIDTH,
+    HEIGHT,
+    PIXEL_BLOCK,
+  );
   const checks = [
     {
       name: 'every registered style rendered at the declared size',
@@ -270,12 +330,35 @@ const summarize = () => {
     },
     {name: 'the same style is deterministic', pass: deterministic},
     {name: 'every render keeps the declared output size', pass: sizeOk},
+    {
+      name: 'the pixel style renders on the integer pixel grid',
+      pass: grid.uniformRatio >= 0.999,
+      value: Number(grid.uniformRatio.toFixed(4)),
+    },
+    {
+      name: 'the pixel style keeps more than one grid colour',
+      pass: grid.distinctColours >= 8,
+      value: grid.distinctColours,
+    },
+    {
+      name: 'a smoothed pixel render fails the same grid check',
+      pass: controlGrid.uniformRatio < 0.99,
+      value: Number(controlGrid.uniformRatio.toFixed(4)),
+    },
   ];
   return {
     projectId,
     styles: STYLES,
     frame: FRAME,
     output: {width: WIDTH, height: HEIGHT},
+    pixelGrid: {
+      style: PIXEL_STYLE,
+      internal: PIXEL_GRID,
+      block: PIXEL_BLOCK,
+      uniformRatio: Number(grid.uniformRatio.toFixed(4)),
+      controlUniformRatio: Number(controlGrid.uniformRatio.toFixed(4)),
+      distinctColours: grid.distinctColours,
+    },
     pairwise,
     minPixelDifferenceRatio: Number(minPixel.toFixed(4)),
     minStructuralDifferenceRatio: Number(minStructural.toFixed(4)),
@@ -309,6 +392,12 @@ try {
   writeProject(STYLES[0]);
   const repeat = render(`style-${STYLES[0]}-repeat.png`);
   if (repeat.status !== 0) fail('deterministic repeat render failed', repeat.stderr);
+
+  // Negative control: the same pixel canvas with smoothing enabled. If this
+  // render also passed the grid check, the check would prove nothing.
+  writeProject(PIXEL_STYLE, {pixelated: false});
+  const control = render(PIXEL_CONTROL);
+  if (control.status !== 0) fail('pixelation control render failed', `${control.stdout}\n${control.stderr}`);
 
   summary = summarize();
   if (!summary.pass) fail('style render evidence failed', JSON.stringify(summary.checks));

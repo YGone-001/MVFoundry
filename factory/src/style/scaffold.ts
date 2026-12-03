@@ -11,6 +11,7 @@
 import type {ProjectConfig, SceneModuleConfig} from '../config/types';
 import {ConfigValidationError} from '../errors';
 import {assertRegisteredStyle} from './catalog';
+import {pixelGridForStyle, RETRO_PIXEL_STYLE} from './pixelGrid';
 
 export const STYLE_SCAFFOLD_MODULE_ID = 'style-gallery';
 export const STYLE_SCAFFOLD_RELATIVE_PATH = 'scenes/style-gallery.ts';
@@ -120,6 +121,13 @@ export const applyStyleAttachment = (
     fail(`sceneModules already declares module path ${modulePath}`);
   }
 
+  const pixelGrid = pixelGridForStyle(input.styleId, config.output);
+  if (input.styleId === RETRO_PIXEL_STYLE && pixelGrid === null) {
+    fail(
+      `style ${input.styleId} renders on an integer pixel grid, but output ${config.output.width}x${config.output.height} has no exact 2x or larger grid; choose even dimensions`,
+    );
+  }
+
   const styleModule: SceneModuleConfig = {
     id: moduleId,
     path: modulePath,
@@ -127,9 +135,9 @@ export const applyStyleAttachment = (
     contractVersion: 1,
     sha256: input.sha256,
     trust: 'user-authored-approved',
-    canvas: {mode: 'output'},
-    samplingFps: 'output',
-    pixelated: false,
+    canvas: {mode: pixelGrid ? 'project-pixel' : 'output'},
+    samplingFps: pixelGrid ? 'project-pixel' : 'output',
+    pixelated: pixelGrid !== null,
     label: `${profile.label} scaffold`,
     description: `Project-local module reviewed and approved for visual style ${input.styleId}.`,
     styleIds: [input.styleId],
@@ -141,6 +149,7 @@ export const applyStyleAttachment = (
       ...config.visual,
       styleProfile: input.styleId,
       defaultRenderer: `project:${moduleId}`,
+      ...(pixelGrid ? {pixel: config.visual.pixel ?? pixelGrid} : {}),
       style: {
         id: input.styleId,
         ...(input.note ? {note: input.note} : {}),

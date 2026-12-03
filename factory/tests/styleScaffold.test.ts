@@ -180,3 +180,34 @@ test('style module paths and scaffold headers are explicit', () => {
   assert.match(header, /attach-style/);
   assert.throws(() => styleScaffoldHeader('unknown-style'), /Unknown visual style/);
 });
+test('retro-pixel attaches on the project pixel grid instead of output resolution', () => {
+  const attached = applyStyleAttachment(validated(), {
+    styleId: 'retro-pixel',
+    modulePath: STYLE_SCAFFOLD_RELATIVE_PATH,
+    sha256: sha('d'),
+  });
+
+  const module = attached.sceneModules[0];
+  assert.deepEqual(module.canvas, {mode: 'project-pixel'});
+  assert.equal(module.samplingFps, 'project-pixel');
+  assert.equal(module.pixelated, true);
+  assert.deepEqual(attached.visual.pixel, {
+    internalWidth: 160,
+    internalHeight: 90,
+    samplingFps: 12,
+  });
+  assert.doesNotThrow(() => validateProjectConfig(attached, {allowEmptyTimeline: true}));
+});
+
+test('retro-pixel refuses output dimensions without an exact integer grid', () => {
+  const odd = {...baseProject(), output: {width: 642, height: 361, fps: 24}};
+  assert.throws(
+    () =>
+      applyStyleAttachment(validateProjectConfig(odd, {allowEmptyTimeline: true}), {
+        styleId: 'retro-pixel',
+        modulePath: STYLE_SCAFFOLD_RELATIVE_PATH,
+        sha256: sha('e'),
+      }),
+    /no exact 2x or larger grid/,
+  );
+});

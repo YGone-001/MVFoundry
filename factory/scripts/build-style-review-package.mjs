@@ -1,4 +1,4 @@
-// Builds the P1-G-B human review package from actual decoded output.
+// Builds a human review package from actual decoded output.
 //
 // Extracts real frames from the rendered MP4 files, builds contact sheets with
 // labels, records decoded technical QC, per-shot motion descriptions, asset
@@ -7,7 +7,7 @@
 //
 // Usage:
 //   node factory/scripts/build-style-review-package.mjs --workspace <root>
-//     [--projects cinematic-2p5d-tram-stop,anime-motion-comic-tram-stop]
+//     --projects <id>[,<id>]   (required; every project must already be rendered)
 import {createHash} from 'node:crypto';
 import {copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -23,12 +23,16 @@ const arg = (name, fallback) => {
 };
 
 const workspaceRoot = arg('workspace', process.env.MV_WORKSPACE_ROOT);
-const projectIds = arg('projects', 'cinematic-2p5d-tram-stop,anime-motion-comic-tram-stop')
+const projectIds = arg('projects', '')
   .split(',')
   .map((value) => value.trim())
   .filter(Boolean);
 if (!workspaceRoot) {
   console.error('--workspace is required');
+  process.exit(2);
+}
+if (projectIds.length === 0) {
+  console.error('--projects is required: a comma-separated list of rendered project ids');
   process.exit(2);
 }
 
@@ -39,14 +43,23 @@ mkdirSync(compareDir, {recursive: true});
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const rel = (file) => path.relative(workspaceRoot, file).split(path.sep).join('/');
 
-const REPRESENTATIVE = [
-  {frame: 8, label: 'A establishing'},
-  {frame: 60, label: 'A tram approach'},
-  {frame: 120, label: 'B realisation'},
-  {frame: 240, label: 'C separation'},
-  {frame: 330, label: 'D aftermath'},
-];
-const SHOT_BOUNDARIES = [0, 96, 192, 288];
+/**
+ * Representative frames come from the project's own chapters, so the package
+ * works for any production instead of one hand-written shot list.
+ */
+const chapterFrames = (config) => {
+  const chapters = Array.isArray(config.chapters) ? config.chapters : [];
+  if (chapters.length === 0) {
+    throw new Error(`Project ${config.projectId} has no chapters to review`);
+  }
+  return chapters.map((chapter) => ({
+    id: chapter.id,
+    title: chapter.title,
+    start: chapter.startFrame,
+    end: chapter.endFrame,
+    frame: Math.min(chapter.endFrame - 1, Math.floor((chapter.startFrame + chapter.endFrame) / 2)),
+  }));
+};
 
 const ffprobeJson = (file) =>
   JSON.parse(
@@ -79,11 +92,20 @@ const extractFrame = (video, frame, output) => {
   );
 };
 
-const fontFile = existsSync('C:/Windows/Fonts/arial.ttf')
-  ? 'C\\:/Windows/Fonts/arial.ttf'
-  : existsSync('C:/Windows/Fonts/segoeui.ttf')
-    ? 'C\\:/Windows/Fonts/segoeui.ttf'
-    : null;
+const FONT_CANDIDATES = [
+  'C:/Windows/Fonts/arial.ttf',
+  'C:/Windows/Fonts/segoeui.ttf',
+  '/System/Library/Fonts/Supplemental/Arial.ttf',
+  '/System/Library/Fonts/Helvetica.ttc',
+  '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+  '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+];
+const fontFile = (() => {
+  const found = FONT_CANDIDATES.find((candidate) => existsSync(candidate));
+  if (!found) return null;
+  // ffmpeg filter syntax escapes the drive colon and both separators.
+  return found.replace(/:/g, '\\:').replace(/\\/g, '/');
+})();
 
 const contactSheet = (tiles, output, columns, labelPrefix) => {
   const inputArgs = tiles.flatMap((tile) => ['-i', tile.file]);
@@ -163,15 +185,16 @@ const projectReview = (projectId) => {
   const copyPath = path.join(outDir, `${projectId}.mp4`);
   copyFileSync(mp4, copyPath);
 
-  const frames = REPRESENTATIVE.map((entry) => {
-    const file = path.join(outDir, `frame-${String(entry.frame).padStart(3, '0')}.png`);
-    extractFrame(mp4, entry.frame, file);
-    return {...entry, file};
+  const chapters = chapterFrames(config);
+  const frames = chapters.map((chapter) => {
+    const file = path.join(outDir, `frame-${String(chapter.frame).padStart(3, '0')}.png`);
+    extractFrame(mp4, chapter.frame, file);
+    return {frame: chapter.frame, label: chapter.title, file};
   });
-  const boundaries = SHOT_BOUNDARIES.map((frame) => {
-    const file = path.join(outDir, `boundary-${String(frame).padStart(3, '0')}.png`);
-    extractFrame(mp4, frame, file);
-    return {frame, label: `shot boundary ${frame}`, file};
+  const boundaries = chapters.slice(1).map((chapter) => {
+    const file = path.join(outDir, `boundary-${String(chapter.start).padStart(3, '0')}.png`);
+    extractFrame(mp4, chapter.start, file);
+    return {frame: chapter.start, label: `chapter boundary ${chapter.id}`, file};
   });
 
   const sheet = path.join(outDir, 'contact-sheet.png');
@@ -205,6 +228,7 @@ const projectReview = (projectId) => {
     sheet,
     frames,
     boundaries,
+    chapters,
     probe,
     videoStream,
     audioStreams,
@@ -223,20 +247,14 @@ const compareTiles = reviews.flatMap((review) =>
 const compareSheet = path.join(compareDir, 'cross-style-contact-sheet.png');
 contactSheet(compareTiles, compareSheet, 5, '');
 
-// One frame per shot, both prototypes: the full-shot montage used alongside the final report.
-const SHOT_COLUMNS = [
-  {key: 'A', frame: 60, range: '0-96'},
-  {key: 'B', frame: 120, range: '96-192'},
-  {key: 'C', frame: 240, range: '192-288'},
-  {key: 'D', frame: 330, range: '288-360'},
-];
+// One frame per chapter, all reviewed projects side by side.
 const montageTiles = reviews.flatMap((review) =>
-  SHOT_COLUMNS.map((column) => {
-    const frame = review.frames.find((entry) => entry.frame === column.frame);
-    if (!frame) throw new Error(`Missing representative frame ${column.frame} for ${review.projectId}`);
+  review.chapters.map((chapter) => {
+    const frame = review.frames.find((entry) => entry.frame === chapter.frame);
+    if (!frame) throw new Error(`Missing representative frame ${chapter.frame} for ${review.projectId}`);
     return {
       file: frame.file,
-      label: `${review.style} · shot ${column.key} (${column.range})`,
+      label: `${review.style} · ${chapter.id} (${chapter.start}-${chapter.end})`,
     };
   }),
 );
@@ -244,7 +262,7 @@ const montageSheet = path.join(compareDir, 'all-shots-montage.png');
 contactSheet(montageTiles, montageSheet, 4, '');
 
 const mdLines = [];
-mdLines.push('# P1-G-B — Human review package: cinematic 2.5D and anime motion comic');
+mdLines.push(`# Human review package: ${reviews.map((review) => review.style ?? review.projectId).join(' / ')}`);
 mdLines.push('');
 mdLines.push('Status: `PENDING_HUMAN_REVIEW`');
 mdLines.push('');
@@ -331,7 +349,7 @@ mdLines.push(
   '- Rain, mist and light sweeps are simulated deterministically; they are not physically simulated fluids or ray-traced light.',
 );
 mdLines.push(
-  '- The tram is a graphic cutout with a moving transform; it does not deform, carry motion blur or interact with the ground.',
+  '- Moving foreground props are graphic cutouts with a transform; they do not deform, carry motion blur or interact with the ground.',
 );
 mdLines.push(
   '- Expression changes are limited to what the supplied portrait contains; there are no generated in-between drawings.',
@@ -341,16 +359,13 @@ mdLines.push('');
 mdLines.push('## Character continuity notes');
 mdLines.push('');
 mdLines.push(
-  '- The woman keeps the cream coat, red scarf, dark bob and umbrella across every cinematic shot; the portrait plate reuses the same palette and hair mass.',
+  '- Continuity is declared by the production, not asserted here: compare each supplied plate against the project art direction.',
 );
 mdLines.push(
-  '- The man keeps the olive jacket, dark trousers and dark hair; he is deliberately taller than the woman in every shot.',
+  '- Costume colour, silhouette and hair mass must stay consistent between shots that reuse the same character plate.',
 );
 mdLines.push(
-  '- The anime versions keep the same costume colours but use comic proportions, thicker ink and a larger eye-to-face ratio.',
-);
-mdLines.push(
-  '- Continuity risk: the full-figure and chest-up plates are separate drawings, so the exact face proportions differ slightly between shot A and shot B.',
+  '- Continuity risk: full-figure and chest-up plates are separate drawings, so face proportions can drift between shots.',
 );
 mdLines.push('');
 

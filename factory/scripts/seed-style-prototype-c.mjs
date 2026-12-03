@@ -22,7 +22,7 @@ const arg = (name, fallback) => {
 };
 
 const workspaceRoot = arg('workspace', process.env.MV_WORKSPACE_ROOT);
-const projectId = arg('project', 'cinematic-2p5d-tram-stop-c');
+const projectId = arg('project', 'style-prototype-c');
 if (!workspaceRoot) {
   console.error('--workspace or MV_WORKSPACE_ROOT is required');
   process.exit(2);
@@ -365,7 +365,7 @@ for (const id of usedPlates) {
 const config = {
   schemaVersion: 1,
   projectId,
-  song: {title: 'Tram Stop (Synthetic Character Study)', artist: 'MVFoundry Synthetic Fixture'},
+  song: {title: 'Style Prototype C (Synthetic Character Study)', artist: 'MVFoundry Synthetic Fixture'},
   audio: {
     path: 'source/audio/score-15s.wav',
     sha256: audioSha,
@@ -390,7 +390,7 @@ const config = {
   },
   output: {width: 1280, height: 720, fps: 24},
   cues: [],
-  chapters: [{id: 'CH-01', title: 'Tram stop', startFrame: 0, endFrame: 360, shots}],
+  chapters: [{id: 'CH-01', title: 'Style prototype', startFrame: 0, endFrame: 360, shots}],
   assets,
   permissions: {externalGeneration: false, localOnly: true, allowNetwork: false},
   render: {codec: 'h264', pixelFormat: 'yuv420p', colorSpace: 'bt709', imageFormat: 'png'},

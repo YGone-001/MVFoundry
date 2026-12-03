@@ -850,8 +850,8 @@ const styleId =
   set === 'cinematic' ? 'cinematic-illustration-2p5d' : 'anime-motion-comic';
 const title =
   set === 'cinematic'
-    ? 'Rainy Tram Stop — Cinematic 2.5D Prototype'
-    : 'Rainy Tram Stop — Anime Motion Comic Prototype';
+    ? 'Style Prototype — Cinematic 2.5D'
+    : 'Style Prototype — Anime Motion Comic';
 
 const config = {
   schemaVersion: 1,
@@ -877,7 +877,7 @@ const config = {
   visual: {
     styleProfile: styleId,
     defaultRenderer: 'parallax-2p5d',
-    style: {id: styleId, note: 'P1-G-B synthetic prototype; artistic verdict pending human review'},
+    style: {id: styleId, note: 'Synthetic prototype; artistic verdict pending human review'},
   },
   output: {width: 1280, height: 720, fps: FPS},
   cues: [
@@ -889,7 +889,7 @@ const config = {
   chapters: [
     {
       id: 'CH-01',
-      title: 'Rainy tram stop',
+      title: 'Style prototype',
       startFrame: 0,
       endFrame: TOTAL,
       shots,

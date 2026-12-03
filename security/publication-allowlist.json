@@ -21,6 +21,7 @@
     "factory/src",
     "factory/tests",
     "factory/scripts",
+    "factory/examples/style-art",
     "factory/examples/projects",
     "factory/examples/media-projects",
     "factory/examples/audio-projects",

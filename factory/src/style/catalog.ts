@@ -121,8 +121,8 @@ export const STYLE_PROFILES: Readonly<Record<string, VisualStyleProfile>> = Obje
       {role: 'warmHighlight', value: '#ffe0b0', note: 'lamp core and skin key'},
       {role: 'wetCyan', value: '#6fd0cc', note: 'shop fluorescent and reflections'},
       {role: 'skin', value: '#e6b189', note: 'lit skin; shadow uses #8f5b40'},
-      {role: 'scarf', value: '#b84753', note: 'the one saturated red'},
-      {role: 'olive', value: '#4c5838', note: 'Zhiming jacket; never neon'},
+      {role: 'accentRed', value: '#b84753', note: 'the one saturated accent red'},
+      {role: 'olive', value: '#4c5838', note: 'olive clothing accent; never neon'},
     ],
     materials: [
       'soft painterly gradients with broad value steps',
@@ -135,20 +135,20 @@ export const STYLE_PROFILES: Readonly<Record<string, VisualStyleProfile>> = Obje
       'rule-of-thirds subject placement, never dead centre by habit',
       'foreground rain or puddle, midground platform, background skyline',
       'negative space measured in character widths, not pixels',
-      'eyeline and umbrella line lead toward the other character',
+      'eyeline and gesture lead toward the other character',
       'every shot must survive as a still frame',
     ],
     lighting: [
       'one warm practical and one cool ambient per scene',
       'rim light on the shadow side, never a full outline',
       'no light without a visible source',
-      'tram windows sweep as moving light bands, not as a flash effect',
+      'passing light sources sweep as bands, not as a flash effect',
     ],
     motion: [
       'slow 3-5% push over the shot',
       'parallax drift opposite the camera',
       'rain carries the small motion; bodies carry the emotional motion',
-      'tram pass is a wipe, not a cut',
+      'a passing foreground subject is a wipe, not a cut',
     ],
     camera: [
       'wide establishing, medium two-shot, close portrait, final wide',
@@ -211,7 +211,7 @@ export const STYLE_PROFILES: Readonly<Record<string, VisualStyleProfile>> = Obje
     qualityExpectations: [
       'must read as a film still, not a diagram',
       'every frame needs a clear foreground, midground and background',
-      'the two leads must be identifiable by silhouette and clothing colour',
+      'recurring characters must be identifiable by silhouette and clothing colour',
     ],
   }),
 
@@ -224,8 +224,8 @@ export const STYLE_PROFILES: Readonly<Record<string, VisualStyleProfile>> = Obje
     palette: [
       {role: 'ink', value: '#0a0a12', note: 'outlines and shadow blocks'},
       {role: 'nightSky', value: '#14234a', note: 'flat sky, two-tone'},
-      {role: 'electricBlue', value: '#2f5fd0', note: 'tram light and shadow accent'},
-      {role: 'alertRed', value: '#e64545', note: 'scarf, signal, impact'},
+      {role: 'electricBlue', value: '#2f5fd0', note: 'artificial light and shadow accent'},
+      {role: 'alertRed', value: '#e64545', note: 'accent cloth, signal, impact'},
       {role: 'highlight', value: '#ffd166', note: 'lamp and speed-line core'},
       {role: 'paper', value: '#f7f4ea', note: 'panel gutters and highlights'},
     ],
@@ -238,19 +238,19 @@ export const STYLE_PROFILES: Readonly<Record<string, VisualStyleProfile>> = Obje
     ],
     composition: [
       'diagonal panel splits and dutch tilts',
-      'extreme low angle for the tram, high angle for hesitation',
+      'extreme low angle for the subject, high angle for hesitation',
       'faces large in frame; environment reduced to graphic shapes',
       'white gutters and caption blocks separate beats',
     ],
     lighting: [
       'hard key with one shadow block, no soft gradients',
-      'bloom only on the tram headlight',
+      'bloom only on the key light source',
       'backgrounds flat; light is a graphic shape, not a material',
     ],
     motion: [
-      'snap zoom at tram arrival, 1-2 frame hold',
+      'snap zoom on the cut, 1-2 frame hold',
       'panel wipe at each narrative beat',
-      'wind moves hair and scarf continuously',
+      'wind moves hair and loose cloth continuously',
       'impact frame at the turn-away',
     ],
     camera: [
@@ -306,7 +306,7 @@ export const STYLE_PROFILES: Readonly<Record<string, VisualStyleProfile>> = Obje
     qualityExpectations: [
       'must feel like a comic page in motion, not a slideshow of frames',
       'speed lines and impact frames must serve the story, not decorate every shot',
-      'the two leads must remain on-model between panels',
+      'recurring characters must remain on-model between panels',
     ],
   }),
 
@@ -321,7 +321,7 @@ export const STYLE_PROFILES: Readonly<Record<string, VisualStyleProfile>> = Obje
       {role: 'ink', value: '#2b2926', note: 'nearest strokes'},
       {role: 'inkMid', value: '#6b655c', note: 'mid-distance wash'},
       {role: 'inkFar', value: '#9a9386', note: 'far wash, low contrast'},
-      {role: 'vermilion', value: '#b0392e', note: 'umbrella, seal, the only warm'},
+      {role: 'vermilion', value: '#b0392e', note: 'seal and the only warm accent'},
       {role: 'stain', value: '#d6c9b4', note: 'paper stains and tide marks'},
     ],
     materials: [
@@ -504,7 +504,7 @@ export const STYLE_PROFILES: Readonly<Record<string, VisualStyleProfile>> = Obje
       {role: 'teal', value: '#1d4a5a', note: 'platform and shelter'},
       {role: 'lamp', value: '#f0a24a', note: 'warm practical'},
       {role: 'cream', value: '#f5e6c8', note: 'coat and paper'},
-      {role: 'umbrella', value: '#b84753', note: 'the one saturated red'},
+      {role: 'accentRed', value: '#b84753', note: 'the one saturated accent red'},
       {role: 'mint', value: '#a8d8d2', note: 'glass and wet highlight'},
     ],
     materials: [
@@ -516,7 +516,7 @@ export const STYLE_PROFILES: Readonly<Record<string, VisualStyleProfile>> = Obje
     ],
     composition: [
       'floating isometric stage on a dark surround',
-      '30-degree orbit around the tram stop',
+      '30-degree orbit around the establishing location',
       'characters one third the height of the shelter',
       'foreground rail and background city block frame the stage',
     ],
@@ -527,7 +527,7 @@ export const STYLE_PROFILES: Readonly<Record<string, VisualStyleProfile>> = Obje
     ],
     motion: [
       'slow camera orbit and 5% push',
-      'tram moves on rails with a soft shadow',
+      'a foreground subject moves with a soft shadow',
       'rain falls in depth layers with tiny splashes',
     ],
     camera: ['isometric camera with shallow tilt-shift; no free 3D orbit'],
@@ -593,8 +593,8 @@ export const STYLE_PROFILES: Readonly<Record<string, VisualStyleProfile>> = Obje
       {role: 'sodium', value: '#e29a4a', note: 'warm lamp'},
       {role: 'warmHighlight', value: '#ffcf7a', note: 'lamp core and windows'},
       {role: 'wetCyan', value: '#63cdc6', note: 'shop sign and reflection'},
-      {role: 'scarf', value: '#b84753', note: 'the one saturated red'},
-      {role: 'cream', value: '#f4d9b0', note: 'coat and receipts'},
+      {role: 'accentRed', value: '#b84753', note: 'the one saturated accent red'},
+      {role: 'cream', value: '#f4d9b0', note: 'coat and paper highlights'},
     ],
     materials: [
       'integer pixel grid with nearest-neighbour scaling',
@@ -615,7 +615,7 @@ export const STYLE_PROFILES: Readonly<Record<string, VisualStyleProfile>> = Obje
     ],
     motion: [
       '12fps stepped animation on a 24fps master',
-      'tram wipe, rain, two-frame walk cycles',
+      'scene wipe, rain, two-frame walk cycles',
       'no smooth camera interpolation',
     ],
     camera: ['locked pixel camera with integer offsets; 4x nearest-neighbour presentation'],

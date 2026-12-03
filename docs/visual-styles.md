@@ -138,7 +138,7 @@ context.style = {
 
 `STYLE_BACKEND_CAPABILITIES` is the honest list:
 
-- `canvas2d` — implemented. Full-resolution output (`canvas.mode: output`) or integer project pixels (`canvas.mode: project-pixel`).
+- `canvas2d` — implemented. Full-resolution output (`canvas.mode: output`) or integer project pixels (`canvas.mode: project-pixel`). A style that requires an integer grid owns that requirement: `retro-pixel` is 12 fps on a 4x grid (480x270 at 1080p, 320x180 at 720p), so the scaffold, the gallery seeder and the style renderer derive the same grid from the output size instead of defaulting to `output`. Output dimensions with no exact 2x grid are refused rather than silently rendered at output resolution.
 - `video` — implemented for styles that declare a video media route. The renderer already existed; style binding is the new part.
 - `hybrid` — implemented for styles that declare a hybrid media route.
 - `parallax-2p5d` — implemented. Asset-backed layered 2.5D composition with deterministic camera, depth, atmosphere and optional comic treatment. It is layered cardboard parallax, not volumetric 3D.
@@ -210,7 +210,7 @@ npm run style:gallery:seed -- --workspace <external-workspace>
 npm run style:starter:seed -- --workspace <external-workspace> --set ink|editorial|diorama
 ```
 
-`style:verify` creates a disposable synthetic two-second project, renders the same module under all six registered styles, compares every style pair on decoded pixels and edge structure, verifies deterministic repeat output, and verifies that an unknown style is refused without writing an output file.
+`style:verify` creates a disposable synthetic two-second project, renders the same module under all six registered styles, compares every style pair on decoded pixels and edge structure, verifies deterministic repeat output, checks that the `retro-pixel` render sits exactly on its 4x integer grid while a smoothed negative control does not, and verifies that an unknown style is refused without writing an output file.
 
 `style:gallery:seed` writes six runnable synthetic projects (one per registered style) into an external workspace. Each project carries the same one-module gallery, a generated 2 s score and a matching `visual.style.id`; no media is committed. Render any of them with `npm run render:project -- --project synthetic-style-<slug> --mode still --frame 24`.
 

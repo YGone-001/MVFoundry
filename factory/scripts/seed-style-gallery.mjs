@@ -28,6 +28,7 @@ const arg = (name, fallback) => {
 };
 
 const {DEFAULT_ENGINE_ROOT, getWorkspaceRoot, isInside} = require('../dist/src/workspace/guard.js');
+const {pixelGridForStyle} = require('../dist/src/style/pixelGrid.js');
 const {assertSafePath, createWriteBoundary, ensureSafeDirectory} = require(
   '../dist/src/workspace/writeBoundary.js',
 );
@@ -85,7 +86,9 @@ const writeToneWav = (file, frequency) => {
   return createHash('sha256').update(buffer).digest('hex');
 };
 
-const projectConfig = ({projectId, style, audioSha}) => ({
+const projectConfig = ({projectId, style, audioSha}) => {
+  const pixelGrid = pixelGridForStyle(style.id, {width: WIDTH, height: HEIGHT});
+  return {
   schemaVersion: 1,
   projectId,
   song: {title: `Synthetic Style Gallery - ${style.label}`, artist: 'MVFoundry Synthetic Fixtures'},
@@ -101,6 +104,7 @@ const projectConfig = ({projectId, style, audioSha}) => ({
   visual: {
     styleProfile: style.id,
     defaultRenderer: 'project:style-gallery',
+    ...(pixelGrid ? {pixel: pixelGrid} : {}),
     style: {id: style.id, note: 'Synthetic gallery example; artistic verdict pending human review'},
   },
   output: {width: WIDTH, height: HEIGHT, fps: FPS},
@@ -134,9 +138,9 @@ const projectConfig = ({projectId, style, audioSha}) => ({
       contractVersion: 1,
       sha256: moduleSha,
       trust: 'user-authored-approved',
-      canvas: {mode: 'output'},
-      samplingFps: 'output',
-      pixelated: false,
+      canvas: {mode: pixelGrid ? 'project-pixel' : 'output'},
+      samplingFps: pixelGrid ? 'project-pixel' : 'output',
+      pixelated: pixelGrid !== null,
       label: 'Synthetic six-style gallery',
       description: 'One self-contained module, six registered visual styles; synthetic example only.',
       styleIds: [style.id],
@@ -146,7 +150,8 @@ const projectConfig = ({projectId, style, audioSha}) => ({
   audioTracks: [],
   permissions: {externalGeneration: false, localOnly: true, allowNetwork: false},
   render: {codec: 'h264', pixelFormat: 'yuv420p', colorSpace: 'bt709', imageFormat: 'png'},
-});
+  };
+};
 
 const seeded = [];
 

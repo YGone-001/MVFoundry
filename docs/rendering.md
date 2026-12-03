@@ -77,7 +77,7 @@ npm run style:starter:seed -- --workspace <external-workspace> --set ink|editori
 npm run perf:render -- --workspace <external-workspace> --project <id> --frames 0-47
 ```
 
-`style:verify` renders all six registered styles through one shared self-contained module in a disposable synthetic workspace, compares every style pair on decoded pixels and edge structure (not just metadata), checks deterministic repeat output and verifies that an unknown style is refused without writing an output file. `style:media:verify` adds the mixed Canvas/Video/Hybrid/2.5D timeline with decoded per-depth displacement evidence.
+`style:verify` renders all six registered styles through one shared self-contained module in a disposable synthetic workspace, compares every style pair on decoded pixels and edge structure (not just metadata), checks deterministic repeat output, measures the `retro-pixel` render against its 4x integer grid with a smoothed negative control that must fail the same measurement, and verifies that an unknown style is refused without writing an output file. `style:media:verify` adds the mixed Canvas/Video/Hybrid/2.5D timeline with decoded per-depth displacement evidence.
 
 `perf:render` is a local diagnostic: it measures wall-clock time for a fixed short range through the real render path and reports `msPerFrame`. It includes browser/render startup, so compare like-for-like runs on the same host and range; it is not a pass/fail gate. The 1080p A/B attempt that cached static gradient/grade overlays showed no measurable gain and was reverted; the benchmark remains the reusable evidence tool.
 

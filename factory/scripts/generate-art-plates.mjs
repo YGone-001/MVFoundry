@@ -43,7 +43,7 @@ const {
   createWriteBoundary,
   ensureSafeDirectory,
 } = require('../dist/src/workspace/writeBoundary.js');
-const {ART_PLATES} = require('../dist/src/art/plates.js');
+const {ART_PLATES} = require('../dist/examples/style-art/plates.js');
 
 const projectDir = resolveProjectDir({workspaceRoot, projectId, engineRoot: repoRoot});
 const boundary = createWriteBoundary({projectDir, engineRoot: repoRoot});
@@ -77,7 +77,7 @@ if (readiness.status !== 'BROWSER_READY') {
 const {bundle} = await import('@remotion/bundler');
 const bundleDir = ensureSafeDirectory(boundary, path.join(boundary.cacheRoot, 'art-bundle'), 'cache');
 const serveUrl = await bundle({
-  entryPoint: path.join(repoRoot, 'factory', 'src', 'art', 'entry.tsx'),
+  entryPoint: path.join(repoRoot, 'factory', 'examples', 'style-art', 'entry.tsx'),
   outDir: bundleDir,
   rootDir: repoRoot,
   enableCaching: false,

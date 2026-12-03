@@ -28,7 +28,7 @@ import {
 } from '../src/style/themes';
 import type {RenderProjectSnapshot, RenderProjectShot} from '../src/config/types';
 import {DEFAULT_RENDER_PROJECT} from '../src/remotion/defaultProject';
-import {ART_PLATES} from '../src/art/plates';
+import {ART_PLATES} from '../examples/style-art/plates';
 import type {SceneFrameInfo} from '../src/timeline/frameClock';
 import {REPO_ROOT} from './helpers';
 
