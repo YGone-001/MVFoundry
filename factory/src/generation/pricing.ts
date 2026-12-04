@@ -26,7 +26,7 @@ export const computeSnapshotHash = (snapshot: Omit<PricingSnapshot, 'snapshotSha
 };
 
 /**
- * Documented Runway tariff, retrieved 2026-11-01 from
+ * Documented Runway tariff, retrieved 2026-12-04 from
  * `docs.dev.runwayml.com/guides/pricing/`.
  *
  * Only the two models this engine actually supports are priced. Every other
@@ -89,9 +89,9 @@ const buildSnapshot = (): PricingSnapshot => {
   const base: Omit<PricingSnapshot, 'snapshotSha256'> = {
     schemaVersion: PRICING_SCHEMA_VERSION,
     provider: 'runway',
-    pricingVersion: 'runway-2026-11-01',
+    pricingVersion: 'runway-2026-12-04',
     sourceUrl: 'docs.dev.runwayml.com/guides/pricing/',
-    retrievedAt: '2026-11-01T00:00:00.000Z',
+    retrievedAt: '2026-12-04T00:00:00.000Z',
     creditToUsd: 0.01,
     currency: 'USD',
     rounding: 'round-up-to-credit',
