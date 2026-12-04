@@ -14,6 +14,7 @@ import * as prepareSubmit from './generation/prepare-submit.mjs';
 import * as executeLifecycle from './generation/execute-lifecycle.mjs';
 import * as retrieve from './generation/retrieve.mjs';
 import * as media from './generation/media.mjs';
+import * as report from './generation/report.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -1265,27 +1266,13 @@ const run = () => {
     });
   }
 
-  if (command === 'report') {
-    const ctx = loadContext();
-    const all = jobsOrEmpty(ctx.project);
-    const report = {
-      schemaVersion: 1,
-      projectId,
-      generatedAt: new Date().toISOString(),
-      liveExecution: 'NOT_GRANTED',
-      jobs: all.map(statusSummary),
-      capabilities: {offline: OFFLINE_CAPABILITIES, runway: RUNWAY_CAPABILITIES},
-      requirements: ctx.storyboard.assetRequirements.map((requirement) => ({
-        id: requirement.id,
-        kind: requirement.kind,
-        mediaSlot: requirement.mediaSlot,
-        fingerprint: requirement.fingerprint,
-      })),
-    };
-    writeProjectJson(ctx.boundary, `${GENERATION_PATHS.reports}/generation-report.json`, report);
-    console.log(JSON.stringify(report, null, 2));
-    return 0;
-  }
+  // report lives in factory/scripts/generation/report.mjs.
+  const reportContext = {
+    loadContext, jobsOrEmpty, projectId, statusSummary, OFFLINE_CAPABILITIES, RUNWAY_CAPABILITIES,
+    writeProjectJson, GENERATION_PATHS,
+  };
+  const reportResult = report.handle(command, reportContext);
+  if (reportResult !== report.UNHANDLED) return reportResult;
 
   fail(`Unknown command: ${command}`);
 };
