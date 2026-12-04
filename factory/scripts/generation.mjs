@@ -16,6 +16,7 @@ import * as retrieve from './generation/retrieve.mjs';
 import * as media from './generation/media.mjs';
 import * as report from './generation/report.mjs';
 import * as ledgerPricing from './generation/ledger-pricing.mjs';
+import * as transportPreflight from './generation/transport-preflight.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -621,78 +622,14 @@ const run = () => {
   const ledgerPricingResult = ledgerPricing.handle(command, ledgerPricingContext);
   if (ledgerPricingResult !== ledgerPricing.UNHANDLED) return ledgerPricingResult;
 
-  if (command === 'transport-check') {
-    console.log(JSON.stringify({projectId, ...transportStatus(), note: 'No network request is made by this command.'}, null, 2));
-    return 0;
-  }
-
-  if (command === 'retrieval-state') {
-    const jobId = arg('job');
-    if (!jobId) fail('--job is required');
-    const ctx = loadContext();
-    const job = requireJob(ctx, jobId);
-    const state = readRetrievalState(ctx.project, jobId);
-    const resolveInside = (relative) => (relative ? path.resolve(ctx.project.projectDir, relative) : null);
-    const tempAbsolute = resolveInside(state?.tempPath ?? null);
-    const targetAbsolute = resolveInside(state?.targetPath ?? null);
-    const tempExists = Boolean(tempAbsolute && existsSync(tempAbsolute));
-    const targetExists = Boolean(targetAbsolute && existsSync(targetAbsolute));
-    const manifestExists = existsSync(path.join(ctx.project.projectDir, GENERATION_PATHS.manifests, `${jobId}.json`));
-    const classification = classifyRecovery({
-      state,
-      tempExists,
-      tempBytes: tempExists ? statSync(tempAbsolute).size : 0,
-      targetExists,
-      targetSha256: targetExists ? sha256File(targetAbsolute) : null,
-      manifestExists,
-      intakeReview: intakeReviewFor(ctx, job.requirementId),
-    });
-    console.log(JSON.stringify({
-      projectId,
-      jobId,
-      state,
-      facts: {tempExists, targetExists, manifestExists},
-      classification,
-      note: 'An ambiguous classification fails closed and needs operator review; nothing is auto-approved.',
-    }, null, 2));
-    return classification === 'ambiguous' ? 2 : 0;
-  }
-
-  if (command === 'preflight') {
-    const jobId = arg('job');
-    if (!jobId) fail('--job is required');
-    const ctx = loadContext();
-    const job = requireJob(ctx, jobId);
-    const pilot = pilotContextFor(ctx, job, {authorizeDisclosure: hasFlag('authorize-disclosure')});
-    const report = buildPreflight({
-      project: ctx.project,
-      job,
-      requirement: pilot.requirement,
-      permissionRecord: pilot.permissionRecord,
-      ledger: readLedger(ctx.project),
-      pricing: pilot.pricing,
-      estimate: pilot.estimate,
-      capabilityViolations: pilot.provider.validate(pilot.request),
-      references: pilot.references,
-      intakeReview: intakeReviewFor(ctx, job.requirementId),
-      storyboard: {revision: ctx.storyboard.revision, status: ctx.storyboard.status, renderReady: ctx.storyboard.renderReady},
-      credentialsPresent: Boolean(process.env.RUNWAY_API_KEY),
-      liveExecutionEnabled: false,
-      transport: {
-        ready: pilot.transport.implemented,
-        reason: pilot.transport.gateOpen ? 'live transport gate is open' : pilot.transport.reason,
-        gateOpen: pilot.transport.gateOpen,
-      },
-      pilot: pilot.admission ? pilot.evaluation : null,
-      now: new Date(),
-    });
-    console.log(JSON.stringify({
-      ...report,
-      transportPolicy: pilot.transport,
-      note: 'technicalReadiness is not authorization. policyAdmission, budgetReservation, referenceDisclosure and liveExecutionAuthorization are separate gates; live execution remains NOT_GRANTED.',
-    }, null, 2));
-    return report.readiness === 'READY FOR SEPARATELY AUTHORIZED PILOT' ? 0 : 2;
-  }
+  // transport-check/retrieval-state/preflight live in factory/scripts/generation/transport-preflight.mjs.
+  const transportPreflightContext = {
+    arg, hasFlag, fail, loadContext, requireJob, projectId, transportStatus, readRetrievalState,
+    classifyRecovery, intakeReviewFor, pilotContextFor, buildPreflight, readLedger,
+    GENERATION_PATHS, sha256File,
+  };
+  const transportPreflightResult = transportPreflight.handle(command, transportPreflightContext);
+  if (transportPreflightResult !== transportPreflight.UNHANDLED) return transportPreflightResult;
 
   if (command === 'pilot-propose') {
     const jobId = arg('job');
