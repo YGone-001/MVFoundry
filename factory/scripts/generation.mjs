@@ -10,6 +10,7 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import * as handoffReview from './generation/handoff-review.mjs';
+import * as prepareSubmit from './generation/prepare-submit.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -348,200 +349,15 @@ const statusSummary = (job) => ({
 const run = () => {
   const jobs = () => jobsOrEmpty(loadContext().project);
 
-  if (command === 'prepare') {
-    const ctx = loadContext();
-    const requirementId = arg('requirement');
-    if (!requirementId) fail('--requirement is required');
-    const requirement = requirementOf(ctx.storyboard, requirementId);
-    if (requirement.status === 'approved' && requirement.fulfilledAssetId) {
-      fail(`Requirement ${requirementId} is already fulfilled; prepare a generation job only for unresolved requirements`);
-    }
-    const providerId = arg('provider', 'offline-fixture');
-    const provider =
-      providerId === 'offline-fixture'
-        ? createOfflineProvider({outputRoot: path.join(ctx.project.projectDir, GENERATION_PATHS.outputs), jobId: 'prepare'})
-        : createRunwayProvider({
-            transport: createDenyingTransport(),
-            apiKey: process.env.RUNWAY_API_KEY ?? null,
-            baseUrl: requireRunwayBaseUrl(),
-          });
-    const model = arg('model', provider.capabilities.models[0].id);
-    const revision = Number(arg('revision', '1'));
-    if (!Number.isInteger(revision) || revision < 1) fail('--revision must be a positive integer');
-    const shot = shotOf(ctx.storyboard, requirement);
-    if (!shot) fail(`Requirement ${requirementId} is not attached to a shot`);
-    const output = outputSpecFor(ctx.project, requirement);
-    const operation = output.kind === 'video' ? 'image-to-video' : 'text-to-image';
-    const references = (shot.continuityIds ?? [])
-      .map((id) => ctx.continuity?.entries.find((entry) => entry.id === id))
-      .filter((entry) => entry && entry.referenceAssetId)
-      .map((entry) => {
-        const asset = ctx.project.config.assets.find((candidate) => candidate.id === entry.referenceAssetId);
-        return asset ? {assetId: asset.id, role: 'reference', sha256: asset.sha256} : null;
-      })
-      .filter(Boolean);
-    const seedValue = arg('seed');
-    if (seedValue !== undefined) {
-      const parsed = Number(seedValue);
-      if (!Number.isInteger(parsed) || parsed < 0) fail('--seed must be a non-negative integer');
-      output.seed = parsed;
-    }
-    const seed = {
-      projectId,
-      requirementId,
-      storyboardRevision: ctx.storyboard.revision,
-      requirementFingerprint: requirement.fingerprint,
-      shotIds: [...requirement.shotIds],
-      provider: provider.capabilities.provider,
-      model,
-      operation,
-      output,
-      continuityIds: [...requirement.continuityReferences],
-      inputAssets: references,
-    };
-    const prompt = compileGenerationPrompt({
-      project: ctx.project,
-      brief: ctx.brief,
-      shot,
-      requirement,
-      continuity: ctx.continuity,
-      provider,
-      model,
-      output,
-    });
-    const jobId = generationJobId(seed, revision);
-    const existing = jobsOrEmpty(ctx.project).find((entry) => entry.jobId === jobId);
-    if (existing) {
-      console.log(JSON.stringify({projectId, jobId, duplicate: true, status: statusSummary(existing)}, null, 2));
-      return 0;
-    }
-    const job = {
-      schemaVersion: GENERATION_SCHEMA_VERSION,
-      jobId,
-      projectId,
-      requirementId,
-      storyboardRevision: ctx.storyboard.revision,
-      requirementFingerprint: requirement.fingerprint,
-      shotIds: [...requirement.shotIds],
-      provider: seed.provider,
-      operation,
-      model,
-      requestRevision: revision,
-      prompt,
-      output,
-      continuityIds: seed.continuityIds,
-      inputAssets: references,
-      permission: {state: 'not-requested', recordPath: null},
-      execution: {state: 'prepared', providerTaskId: null, attempts: 0, failure: null, lastTransition: new Date().toISOString()},
-      result: {files: [], manifestPath: null, inspectedAt: null},
-      review: {state: 'awaiting-review', notes: null, assetId: null},
-    };
-    const violations = provider.validate(buildProviderRequest({job, references: []}));
-    const preparedJobs = jobsOrEmpty(ctx.project);
-    preparedJobs.push(job);
-    persistJobs(ctx.boundary, preparedJobs);
-    console.log(JSON.stringify({
-      projectId,
-      job: statusSummary(job),
-      capabilityViolations: violations,
-      promptDraft: prompt.draft,
-      output,
-      note: 'Prepared only. Nothing was submitted and no credits were authorized.',
-    }, null, 2));
-    return violations.length === 0 ? 0 : 2;
-  }
-
-  if (command === 'status') {
-    const ctx = loadContext();
-    const jobId = arg('job');
-    const all = jobsOrEmpty(ctx.project);
-    const selected = jobId ? all.filter((job) => job.jobId === jobId) : all;
-    if (jobId && selected.length === 0) fail(`Unknown job ${jobId}`);
-    const stale = selected.filter((job) => {
-      const requirement = ctx.storyboard.assetRequirements.find((entry) => entry.id === job.requirementId);
-      return !requirement || requirement.fingerprint !== job.requirementFingerprint;
-    });
-    console.log(JSON.stringify({
-      projectId,
-      storyboardRevision: ctx.storyboard.revision,
-      renderReady: ctx.storyboard.renderReady,
-      jobs: selected.map(statusSummary),
-      staleJobs: stale.map((job) => job.jobId),
-      blockers: [
-        ...(ctx.storyboard.missingAssetRequirements.length > 0
-          ? [`missing requirements: ${ctx.storyboard.missingAssetRequirements.join(', ')}`]
-          : []),
-        ...(stale.length > 0 ? [`stale jobs: ${stale.map((job) => job.jobId).join(', ')}`] : []),
-      ],
-      liveExecution: 'NOT_GRANTED',
-    }, null, 2));
-    return stale.length > 0 || !ctx.storyboard.renderReady ? 2 : 0;
-  }
-
-  if (command === 'inspect') {
-    const jobId = arg('job');
-    if (!jobId) fail('--job is required');
-    const job = jobs().find((entry) => entry.jobId === jobId);
-    if (!job) fail(`Unknown job ${jobId}`);
-    console.log(JSON.stringify({projectId, job: statusSummary(job), prompt: job.prompt, output: job.output, result: job.result}, null, 2));
-    return 0;
-  }
-
-  if (command === 'approve-request') {
-    const jobId = arg('job');
-    if (!jobId) fail('--job is required');
-    const ctx = loadContext();
-    const job = jobsOrEmpty(ctx.project).find((entry) => entry.jobId === jobId);
-    if (!job) fail(`Unknown job ${jobId}`);
-    const authorization = arg('authorization');
-    if (!['authorized-for-simulation', 'denied'].includes(authorization)) {
-      fail('--authorization must be authorized-for-simulation or denied in this phase; authorized-live is not available');
-    }
-    const maxSpend = Number(arg('max-spend'));
-    if (!Number.isFinite(maxSpend) || maxSpend < 0) fail('--max-spend must be a non-negative number');
-    const maxSubmissions = Number(arg('max-submissions', '1'));
-    if (!Number.isInteger(maxSubmissions) || maxSubmissions < 1) fail('--max-submissions must be a positive integer');
-    const notes = arg('notes');
-    if (!notes) fail('--notes is required: record the authorization review');
-    const requirement = ctx.storyboard.assetRequirements.find((entry) => entry.id === job.requirementId);
-    if (!requirement) fail(`Job ${jobId} references unknown requirement ${job.requirementId}`);
-    if (requirement.fingerprint !== job.requirementFingerprint) {
-      fail('Requirement changed since the job was prepared; prepare a new job instead of authorizing a stale one');
-    }
-    const record = {
-      schemaVersion: 1,
-      projectId,
-      jobId,
-      provider: job.provider,
-      model: job.model,
-      operation: job.operation,
-      inputAssetIds: job.inputAssets.map((asset) => asset.assetId),
-      uploadsPrivateAssets: hasFlag('uploads-private'),
-      maxSpendUsd: maxSpend,
-      maxCredits: null,
-      maxSubmissions,
-      authorization,
-      reviewNotes: notes,
-      authorizationRevision: job.requestRevision,
-    };
-    const records = readPermissionDocument(ctx.project).filter((entry) => entry.jobId !== jobId);
-    records.push(record);
-    writePermissionRecords(ctx.boundary, projectId, records);
-    const updated = {
-      ...job,
-      permission: {state: authorization === 'denied' ? 'denied' : 'authorized', recordPath: `${GENERATION_PATHS.permissions}#${jobId}`},
-      execution: {...job.execution, state: 'awaiting-authorization', lastTransition: new Date().toISOString()},
-    };
-    const all = jobsOrEmpty(ctx.project).filter((entry) => entry.jobId !== jobId);
-    all.push(updated);
-    persistJobs(ctx.boundary, all);
-    console.log(JSON.stringify({projectId, jobId, authorization, maxSpendUsd: maxSpend, maxSubmissions, uploadsPrivateAssets: record.uploadsPrivateAssets, note: 'Authorization applies to this job only; live execution remains NOT_GRANTED.'}, null, 2));
-    return 0;
-  }
-
-  if (command === 'submit-live') {
-    fail('LIVE_PROVIDER_EXECUTION = NOT_GRANTED: no live provider request may be made in this phase');
-  }
+  // Prepare/status/inspect/approve-request/submit-live live in factory/scripts/generation/prepare-submit.mjs.
+  const prepareSubmitContext = {
+    arg, hasFlag, fail, loadContext, jobs, requirementOf, shotOf, outputSpecFor, statusSummary,
+    jobsOrEmpty, persistJobs, requireRunwayBaseUrl, createOfflineProvider, createRunwayProvider,
+    createDenyingTransport, GENERATION_PATHS, GENERATION_SCHEMA_VERSION, compileGenerationPrompt,
+    generationJobId, buildProviderRequest, readPermissionDocument, writePermissionRecords, projectId,
+  };
+  const prepareSubmitResult = prepareSubmit.handle(command, prepareSubmitContext);
+  if (prepareSubmitResult !== prepareSubmit.UNHANDLED) return prepareSubmitResult;
 
   if (command === 'run-offline') {
     const jobId = arg('job');
