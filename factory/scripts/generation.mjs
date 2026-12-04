@@ -15,6 +15,7 @@ import * as executeLifecycle from './generation/execute-lifecycle.mjs';
 import * as retrieve from './generation/retrieve.mjs';
 import * as media from './generation/media.mjs';
 import * as report from './generation/report.mjs';
+import * as ledgerPricing from './generation/ledger-pricing.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -611,170 +612,14 @@ const run = () => {
   };
 
 
-  if (command === 'pricing') {
-    const ctx = loadContext();
-    const snapshot = loadSnapshot(ctx);
-    const validation = validatePricingSnapshot({snapshot, now: new Date()});
-    console.log(JSON.stringify({
-      projectId,
-      provider: snapshot.provider,
-      pricingVersion: snapshot.pricingVersion,
-      snapshotSha256: snapshot.snapshotSha256,
-      sourceUrl: snapshot.sourceUrl,
-      retrievedAt: snapshot.retrievedAt,
-      creditToUsd: snapshot.creditToUsd,
-      rounding: snapshot.rounding,
-      taxNote: snapshot.taxNote,
-      integrity: {ok: validation.ok, code: validation.code, message: validation.message},
-      models: snapshot.models,
-      unsupported: snapshot.unsupported,
-      caveats: snapshot.caveats,
-      note: 'Transcribed from the published pricing page; no live pricing API was queried.',
-    }, null, 2));
-    return validation.ok ? 0 : 2;
-  }
-
-  if (command === 'estimate') {
-    const jobId = arg('job');
-    if (!jobId) fail('--job is required');
-    const ctx = loadContext();
-    const job = requireJob(ctx, jobId);
-    const decision = estimateFor(job, loadSnapshot(ctx));
-    console.log(JSON.stringify({
-      projectId,
-      jobId,
-      provider: job.provider,
-      model: job.model,
-      operation: job.operation,
-      ok: decision.ok,
-      code: decision.code,
-      message: decision.message,
-      estimate: decision.estimate,
-      note: 'A local estimate is an upper bound for the documented tariff, not a guarantee of the invoice.',
-    }, null, 2));
-    return decision.ok ? 0 : 2;
-  }
-
-  if (command === 'ledger') {
-    const ctx = loadContext();
-    const document = readLedger(ctx.project);
-    const summary = summarizeLedger(document);
-    console.log(JSON.stringify({
-      projectId,
-      summary,
-      entries: document.entries,
-      interventions: document.interventions ?? [],
-      note: 'Budget controls in this project do not limit spend incurred by other clients on the same provider account.',
-    }, null, 2));
-    return 0;
-  }
-
-  if (command === 'ledger-ceiling') {
-    const notes = arg('notes');
-    if (!notes) fail('--notes is required: record why the project ceiling is being set');
-    const raw = arg('max-spend');
-    if (raw === undefined) fail('--max-spend is required (a number, or "none" to clear the ceiling)');
-    const ceiling = raw === 'none' ? null : Number(raw);
-    if (ceiling !== null && (!Number.isFinite(ceiling) || ceiling < 0)) {
-      fail('--max-spend must be a non-negative number or "none"');
-    }
-    const ctx = loadContext();
-    return setProjectCeiling({project: ctx.project, ceilingUsd: ceiling, note: notes}).then((document) => {
-      console.log(JSON.stringify({
-        projectId,
-        projectCeilingUsd: document.projectCeilingUsd,
-        summary: summarizeLedger(document),
-      }, null, 2));
-      return 0;
-    });
-  }
-
-  if (command === 'reserve') {
-    const jobId = arg('job');
-    if (!jobId) fail('--job is required');
-    const ctx = loadContext();
-    const job = requireJob(ctx, jobId);
-    const record = readPermissionDocument(ctx.project).find((entry) => entry.jobId === jobId) ?? null;
-    if (!record) fail(`No permission record exists for job ${jobId}; authorize the request first`);
-    const decision = estimateFor(job, loadSnapshot(ctx));
-    if (!decision.ok) fail(`Cannot reserve without a supported cost estimate: ${decision.code} ${decision.message}`);
-    return reserveBudget({
-      project: ctx.project,
-      job,
-      estimate: {
-        estimatedUsd: decision.estimate.estimatedUsd,
-        estimatedCredits: decision.estimate.estimatedCredits,
-        pricingVersion: decision.estimate.pricingVersion,
-        snapshotSha256: decision.estimate.snapshotSha256,
-      },
-      authorization: {
-        authorizedMaxUsd: record.maxSpendUsd,
-        authorizedMaxCredits: record.maxCredits,
-        authorizationRevision: record.authorizationRevision,
-      },
-    }).then((result) => {
-      console.log(JSON.stringify({
-        projectId,
-        jobId,
-        reserved: true,
-        entry: result.entry,
-        summary: result.summary,
-        note: 'A reservation is not a submission. Live execution remains NOT_GRANTED.',
-      }, null, 2));
-      return 0;
-    });
-  }
-
-  if (command === 'ledger-reconcile') {
-    const jobId = arg('job');
-    if (!jobId) fail('--job is required');
-    const status = arg('status');
-    const allowed = ['reserved', 'submitted', 'reconciled-known', 'reconciled-unknown', 'released', 'canceled'];
-    if (!allowed.includes(status)) fail(`--status must be one of ${allowed.join(', ')}`);
-    const notes = arg('notes');
-    if (!notes) fail('--notes is required: record the evidence behind this reconciliation');
-    const actualRaw = arg('actual-usd');
-    const actualUsd = actualRaw === undefined ? null : Number(actualRaw);
-    if (actualRaw !== undefined && (!Number.isFinite(actualUsd) || actualUsd < 0)) {
-      fail('--actual-usd must be a non-negative number');
-    }
-    const classification = arg('classification', 'user-entered');
-    const allowedClassification = ['unknown', 'estimated', 'user-entered', 'provider-reported'];
-    if (!allowedClassification.includes(classification)) {
-      fail(`--classification must be one of ${allowedClassification.join(', ')}`);
-    }
-    const ctx = loadContext();
-    return reconcileLedgerEntry({
-      project: ctx.project,
-      jobId,
-      status,
-      actualUsd,
-      actualClassification: classification,
-      providerTaskId: arg('task-id'),
-      note: notes,
-    }).then((entry) => {
-      console.log(JSON.stringify({
-        projectId,
-        jobId,
-        entry,
-        summary: summarizeLedger(readLedger(ctx.project)),
-        note: classification === 'provider-reported'
-          ? 'Recorded as provider-reported evidence supplied by the operator.'
-          : 'Recorded as operator-supplied evidence; MVFoundry did not verify it against the provider.',
-      }, null, 2));
-      return 0;
-    });
-  }
-
-  if (command === 'ledger-unlock') {
-    if (!hasFlag('confirm')) fail('--confirm is required: a stale lock needs explicit operator intervention');
-    const notes = arg('notes');
-    if (!notes) fail('--notes is required: record why the lock is being removed');
-    const ctx = loadContext();
-    const result = unlockLedger(ctx.project, notes);
-    console.log(JSON.stringify({projectId, ...result, note: 'The intervention is recorded in the ledger document.'}, null, 2));
-    return 0;
-  }
+  // Ledger and pricing commands live in factory/scripts/generation/ledger-pricing.mjs.
+  const ledgerPricingContext = {
+    arg, hasFlag, fail, loadContext, requireJob, estimateFor, loadSnapshot,
+    validatePricingSnapshot, readLedger, summarizeLedger, setProjectCeiling,
+    readPermissionDocument, reserveBudget, reconcileLedgerEntry, unlockLedger, projectId,
+  };
+  const ledgerPricingResult = ledgerPricing.handle(command, ledgerPricingContext);
+  if (ledgerPricingResult !== ledgerPricing.UNHANDLED) return ledgerPricingResult;
 
   if (command === 'transport-check') {
     console.log(JSON.stringify({projectId, ...transportStatus(), note: 'No network request is made by this command.'}, null, 2));
