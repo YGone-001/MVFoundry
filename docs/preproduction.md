@@ -250,12 +250,16 @@ The command loads `preproduction/project-candidate.json` through the same isolat
 
 ### Renderer directives
 
-`creative-brief.rendererDirectives` is an optional ordered list applied per shot
-(`shot index % directives.length`), so one storyboard can mix pixel Canvas, layered
-Canvas, project modules, Video and Hybrid shots. Each directive names a registered
-or declared renderer, the continuity IDs it carries, and — for `video`/`hybrid` —
-the planned media. Without directives every shot uses the single preferred renderer,
-which is the accepted P1-E-A behaviour.
+`creative-brief.rendererDirectives` is an optional ordered list applied per shot.
+By default each shot cycles through the directives (`shot index % directives.length`),
+so a brief can alternate renderer families shot by shot. A directive may instead name
+`sections: [section-id, ...]`; it then applies to every shot in those sections (a
+section-scoped directive overrides the per-shot cycle inside its sections, and a
+section may be owned by at most one directive). Directives without `sections` form the
+per-shot fallback pool. Each directive names a registered or declared renderer, the
+continuity IDs it carries, and — for `video`/`hybrid` — the planned media. Without
+directives every shot uses the single preferred renderer, which is the accepted P1-E-A
+behaviour.
 
 Planned media reuses the accepted P1-C vocabulary and stays **intent**: it names
 requirement *slots*, never asset IDs.

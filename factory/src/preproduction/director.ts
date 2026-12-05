@@ -185,11 +185,18 @@ const rendererAvailable = (input: DirectorPlanInput, renderer: string): boolean 
  */
 const directiveFor = (
   input: DirectorPlanInput,
-  index: number,
+  shotIndex: number,
+  sectionId: string,
 ): CreativeBriefRendererDirective | null => {
   const directives = input.brief.rendererDirectives;
   if (directives.length === 0) return null;
-  const directive = directives[index % directives.length];
+  // Opt-in section targeting: a directive that names sections applies to every shot in
+  // those sections. Directives without sections stay per-shot (legacy `shotIndex %
+  // length`) so existing briefs keep their exact shot-by-shot alternation.
+  const scoped = directives.find((directive) => directive.sections?.includes(sectionId));
+  const perShot = directives.filter((directive) => (directive.sections ?? []).length === 0);
+  const directive = scoped ?? (perShot.length > 0 ? perShot[shotIndex % perShot.length] : null);
+  if (directive === null) return null;
   if (!rendererAvailable(input, directive.renderer)) {
     throw new PreproductionError(
       `Renderer directive ${directive.id} references unavailable renderer ${directive.renderer}`,
@@ -319,7 +326,7 @@ const makeShotsForSection = (
     const startFrame = boundaries[index];
     const endFrame = boundaries[index + 1];
     const shotIndex = startIndex + index;
-    const directive = directiveFor(input, shotIndex);
+    const directive = directiveFor(input, shotIndex, section.id);
     const shotRenderer = directive?.renderer ?? renderer;
     const lyric = input.lyrics?.lines.find(
       (line) => line.frame >= startFrame && line.frame < endFrame,
@@ -411,6 +418,16 @@ export const generateDirectorPlan = (input: DirectorPlanInput): DirectorPlan => 
     (left, right) => left.startFrame - right.startFrame,
   );
   sectionCoverage(sections, input.project.durationInFrames);
+  const sectionIdSet = new Set(sections.map((section) => section.id));
+  for (const directive of input.brief.rendererDirectives) {
+    for (const sectionId of directive.sections ?? []) {
+      if (!sectionIdSet.has(sectionId)) {
+        throw new PreproductionError(
+          `Renderer directive ${directive.id} references unknown section ${sectionId}`,
+        );
+      }
+    }
+  }
   const timing = resolveTiming(input);
   const renderer = pickRenderer(input);
   const chapters: PlanChapter[] = [];
@@ -632,7 +649,7 @@ export const generateDirectorPlan = (input: DirectorPlanInput): DirectorPlan => 
       : `Beat timing source: ${timing.beatSource}.`,
     `Section count: ${sections.length}; shots generated: ${allShots.length}.`,
     input.brief.rendererDirectives.length > 0
-      ? `Renderer directives are applied per shot: ${allShots
+      ? `Renderer directives are applied per shot (section-scoped directives override within their sections): ${allShots
           .map((shot) => `${shot.id}=${shot.renderer}${shot.media ? ` (${shot.media.kind} slots pending)` : ''}`)
           .join(', ')}.`
       : 'All shots use the single preferred renderer from the brief.',

@@ -419,3 +419,76 @@ test('a beat-grid timing claim that no approval selected is rejected by plan val
     /approvedBeatGridUsed must match/,
   );
 });
+
+test('section-scoped renderer directives override per section; unscoped directives stay per-shot', () => {
+  const {project, annotations} = loadInputs('synthetic-beat-demo');
+  const context: PreproductionContext = {
+    projectId: 'synthetic-beat-demo',
+    fps: project.config.output.fps,
+    durationInFrames: project.durationInFrames,
+    width: project.config.output.width,
+    height: project.config.output.height,
+    assets: project.config.assets,
+    rendererKinds: new Set([
+      ...DEFAULT_SCENE_REGISTRY.kinds(),
+      ...project.sceneModules.map((module) => `project:${module.id}`),
+    ]),
+  };
+  const rawBrief = readProjectJson(project.projectDir, PREPRODUCTION_PATHS.brief, {engineRoot: REPO_ROOT}) as Record<string, unknown>;
+  const sectionA = annotations.sections[0].id;
+  const withSections = {
+    ...rawBrief,
+    rendererDirectives: [
+      {id: 'DIR-SCOPE-A', renderer: 'pixel-canvas', continuityIds: [], media: null, sections: [sectionA]},
+      {id: 'DIR-FALLBACK', renderer: 'layered-canvas', continuityIds: [], media: null},
+    ],
+  };
+  const scopedBrief = validateCreativeBrief(withSections, context);
+  const plan = generateDirectorPlan({
+    project,
+    brief: scopedBrief,
+    annotations,
+    lyrics: null,
+    beatGrid: null,
+    approvedBeatGrid: null,
+    revision: 1,
+  });
+  const scopedChapter = plan.chapters.find((chapter) => chapter.sectionId === sectionA);
+  assert.ok(scopedChapter, 'the scoped section must exist');
+  assert.ok(
+    scopedChapter.shots.every((shot) => shot.renderer === 'pixel-canvas'),
+    JSON.stringify(scopedChapter.shots.map((shot) => `${shot.id}:${shot.renderer}`)),
+  );
+  const fallbackShots = plan.chapters
+    .filter((chapter) => chapter.sectionId !== sectionA)
+    .flatMap((chapter) => chapter.shots);
+  assert.ok(fallbackShots.length > 0);
+  assert.ok(
+    fallbackShots.every((shot) => shot.renderer === 'layered-canvas'),
+    JSON.stringify(fallbackShots.map((shot) => `${shot.id}:${shot.renderer}`)),
+  );
+
+  // A section may be owned by at most one directive.
+  assert.throws(
+    () => validateCreativeBrief({
+      ...rawBrief,
+      rendererDirectives: [
+        {id: 'DIR-A', renderer: 'pixel-canvas', continuityIds: [], media: null, sections: [sectionA]},
+        {id: 'DIR-B', renderer: 'layered-canvas', continuityIds: [], media: null, sections: [sectionA]},
+      ],
+    }, context),
+    /declared by both/,
+  );
+
+  // An unknown section id fails closed at plan generation.
+  const unknownBrief = validateCreativeBrief({
+    ...rawBrief,
+    rendererDirectives: [
+      {id: 'DIR-UNKNOWN', renderer: 'pixel-canvas', continuityIds: [], media: null, sections: ['NOT-A-SECTION']},
+    ],
+  }, context);
+  assert.throws(
+    () => generateDirectorPlan({project, brief: unknownBrief, annotations, lyrics: null, beatGrid: null, approvedBeatGrid: null, revision: 1}),
+    /unknown section/,
+  );
+});

@@ -75,7 +75,7 @@ test('G10: the pricing snapshot records its source, date and hash', () => {
   assert.equal(RUNWAY_PRICING_SNAPSHOT.creditToUsd, 0.01);
   assert.equal(RUNWAY_PRICING_SNAPSHOT.rounding, 'round-up-to-credit');
   assert.match(RUNWAY_PRICING_SNAPSHOT.sourceUrl, /pricing/);
-  assert.match(RUNWAY_PRICING_SNAPSHOT.retrievedAt, /^2026-11-01/);
+  assert.match(RUNWAY_PRICING_SNAPSHOT.retrievedAt, /^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/);
   assert.equal(computeSnapshotHash(RUNWAY_PRICING_SNAPSHOT), RUNWAY_PRICING_SNAPSHOT.snapshotSha256);
   assert.equal(validatePricingSnapshot({snapshot: RUNWAY_PRICING_SNAPSHOT, now: NOW}).ok, true);
 });

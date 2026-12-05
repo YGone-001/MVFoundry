@@ -51,7 +51,7 @@ const validateRendererDirective = (
 ): CreativeBriefRendererDirective => {
   const field = `creativeBrief.rendererDirectives[${index}]`;
   const directive = record(value, field);
-  assertKeys(directive, ['id', 'renderer', 'continuityIds', 'media'], field);
+  assertKeys(directive, ['id', 'renderer', 'continuityIds', 'media', 'sections'], field);
   const renderer = text(directive.renderer, `${field}.renderer`);
   if (!context.rendererKinds.has(renderer)) {
     fail(`${field}.renderer references unregistered renderer ${renderer}`);
@@ -65,11 +65,18 @@ const validateRendererDirective = (
   if (isMediaRenderer && media === null) {
     fail(`${field}.media is required for the ${renderer} renderer directive`);
   }
+  let sections: string[] | undefined;
+  if (directive.sections !== undefined) {
+    sections = textArray(directive.sections, `${field}.sections`, 64);
+    if (sections.length === 0) fail(`${field}.sections must not be empty when provided`);
+    if (new Set(sections).size !== sections.length) fail(`${field}.sections must not contain duplicates`);
+  }
   return {
     id: text(directive.id, `${field}.id`),
     renderer,
     continuityIds: textArray(directive.continuityIds, `${field}.continuityIds`, 32),
     media,
+    ...(sections === undefined ? {} : {sections}),
   };
 };
 
@@ -147,6 +154,16 @@ export const validateCreativeBrief = (
     validateRendererDirective(directive, index, context),
   );
   uniqueIds(rendererDirectives, 'creativeBrief.rendererDirectives');
+  const sectionOwners = new Map<string, string>();
+  for (const directive of rendererDirectives) {
+    for (const sectionId of directive.sections ?? []) {
+      const owner = sectionOwners.get(sectionId);
+      if (owner) {
+        fail(`creativeBrief.rendererDirectives section ${sectionId} is declared by both ${owner} and ${directive.id}`);
+      }
+      sectionOwners.set(sectionId, directive.id);
+    }
+  }
 
   return {
     schemaVersion: 1,

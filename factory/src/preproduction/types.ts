@@ -334,6 +334,10 @@ export type CreativeBriefRendererDirective = {
   renderer: string;
   continuityIds: string[];
   media: PlannedShotMedia | null;
+  // Optional section targeting. When present, this directive applies to shots in the
+  // named sections (all shots in a section share the renderer) instead of the legacy
+  // per-shot `shotIndex % directives.length` fallback. Omitted for per-shot directives.
+  sections?: string[];
 };
 
 export type CreativeBrief = {

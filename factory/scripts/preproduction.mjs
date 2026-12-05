@@ -405,6 +405,7 @@ const run = () => {
           renderer: directive.renderer,
           media: directive.media ? directive.media.kind : null,
           continuityIds: directive.continuityIds,
+          sections: directive.sections ?? null,
         })),
       },
       lyrics: lyrics ? {language: lyrics.language, lines: lyrics.lines.length, approval: lyrics.approval} : null,
