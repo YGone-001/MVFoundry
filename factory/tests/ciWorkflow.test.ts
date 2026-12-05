@@ -120,7 +120,18 @@ test('G12: workflow runs the required engine and security commands', () => {
   assert.match(workflow, /Get-Command ffprobe/);
   assert.match(workflow, /FFmpeg\/FFprobe are unavailable after pinned provisioning/);
   assert.match(workflow, /required encoder/);
-  assert.doesNotMatch(workflow, /ubuntu-latest|node: \[/);
+  assert.match(workflow, /runs-on: ubuntu-latest/);
+  // A Linux minimal-core job is allowed, but it must only run the core gates and
+  // never the Windows-only media provisioning or a soft-fail.
+  const linuxJobIndex = workflow.indexOf('\n  linux-core:');
+  assert.ok(linuxJobIndex > 0, 'a Linux minimal-core job (linux-core) must be declared');
+  const linuxJob = workflow.slice(linuxJobIndex);
+  assert.match(linuxJob, /runs-on: ubuntu-latest/);
+  assert.match(linuxJob, /npm run typecheck/);
+  assert.match(linuxJob, /npm test/);
+  assert.match(linuxJob, /npm run style:verify/);
+  assert.doesNotMatch(linuxJob, /continue-on-error/);
+  assert.doesNotMatch(linuxJob, /Provision pinned FFmpeg|choco install|winget install/i);
   assert.doesNotMatch(
     workflow,
     /MV-Workspaces|Desktop\\program|C:\\Users|upload-artifact|git push|secrets\./i,

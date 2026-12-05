@@ -143,3 +143,34 @@ jobs:
         run: npm run audit:publication
       - name: Git media audit
         run: npm run audit:git
+
+  linux-core:
+    name: Linux Node 20 minimal core
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Install FFmpeg and OpenSSL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg openssl
+          ffmpeg -version | head -n1
+          ffprobe -version | head -n1
+      - name: Configure isolated synthetic workspace
+        run: echo "MV_WORKSPACE_ROOT=$RUNNER_TEMP/mvfoundry-synthetic-workspaces" >> "$GITHUB_ENV"
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Engine tests including real symlink negatives
+        run: npm test
+      - name: Ensure Remotion browser
+        run: npx remotion browser ensure
+      - name: Verify style selection changes decoded pixels and fails closed
+        run: npm run style:verify
