@@ -229,9 +229,9 @@ test('G12: workspace is initialized from RUNNER_TEMP via GITHUB_ENV before seedi
 
   const provision = steps[provisionIndex];
   const provisionText = provision.lines.join('\n');
-  assert.match(provisionText, /autobuild-2026-10-30-13-01/);
-  assert.match(provisionText, /ffmpeg-n9\.0\.2-39-g7adfbe40dc-win64-gpl-shared-9\.0\.zip/);
-  assert.match(provisionText, /7c09a4c6bd73a5013963f06b1c6175326605cbc2585444ebe0f740ef4f35b4c9/);
+  assert.match(provisionText, /autobuild-2026-12-03-12-48/);
+  assert.match(provisionText, /ffmpeg-n9\.1-7-gb19b76de55-win64-gpl-shared-9\.1\.zip/);
+  assert.match(provisionText, /f1e4352a347a840c363accc45c979cbafe9ce45e2bf2ed79aa774db582fd813a/);
   assert.match(provisionText, /Get-FileHash/);
   assert.match(provisionText, /Expand-Archive/);
   assert.match(provisionText, /ffprobe\.exe/);

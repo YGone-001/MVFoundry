@@ -56,9 +56,9 @@ The dependency entries and lockfile are unchanged by this feature; the advisory 
 Windows CI provisions a transient FFmpeg/FFprobe pair from the BtbN FFmpeg-Builds release:
 
 ```text
-Release tag: autobuild-2026-10-30-13-01
-Asset:       ffmpeg-n9.0.2-39-g7adfbe40dc-win64-gpl-shared-9.0.zip
-SHA256:      7c09a4c6bd73a5013963f06b1c6175326605cbc2585444ebe0f740ef4f35b4c9
+Release tag: autobuild-2026-12-03-12-48
+Asset:       ffmpeg-n9.1-7-gb19b76de55-win64-gpl-shared-9.1.zip
+SHA256:      f1e4352a347a840c363accc45c979cbafe9ce45e2bf2ed79aa774db582fd813a
 License:     GPL shared Windows build (transient CI test tooling)
 ```
 

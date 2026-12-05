@@ -22,4 +22,4 @@ The full transitive dependency set and resolved versions are recorded in `packag
 
 Synthetic audio is generated locally as deterministic sine tones, clicks and test bursts. Synthetic images, transparent PNG layers and source videos are generated procedurally and encoded locally with FFmpeg. No third-party recording, artwork, lyrics or reference image is included.
 
-The CI FFmpeg pin is documented in `docs/dependency-security.md`: release tag `autobuild-2026-10-30-13-01`, asset `ffmpeg-n9.0.2-39-g7adfbe40dc-win64-gpl-shared-9.0.zip`, SHA256 `7c09a4c6bd73a5013963f06b1c6175326605cbc2585444ebe0f740ef4f35b4c9`. It is used only transiently by the Windows runner and is not committed, redistributed or uploaded.
+The CI FFmpeg pin is documented in `docs/dependency-security.md`: release tag `autobuild-2026-12-03-12-48`, asset `ffmpeg-n9.1-7-gb19b76de55-win64-gpl-shared-9.1.zip`, SHA256 `f1e4352a347a840c363accc45c979cbafe9ce45e2bf2ed79aa774db582fd813a`. It is used only transiently by the Windows runner and is not committed, redistributed or uploaded.

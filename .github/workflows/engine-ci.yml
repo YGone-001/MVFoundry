@@ -27,9 +27,9 @@ jobs:
       - name: Provision pinned FFmpeg/FFprobe
         shell: pwsh
         run: |
-          $tag = 'autobuild-2026-10-30-13-01'
-          $archive = 'ffmpeg-n9.0.2-39-g7adfbe40dc-win64-gpl-shared-9.0.zip'
-          $expected = '7c09a4c6bd73a5013963f06b1c6175326605cbc2585444ebe0f740ef4f35b4c9'
+          $tag = 'autobuild-2026-12-03-12-48'
+          $archive = 'ffmpeg-n9.1-7-gb19b76de55-win64-gpl-shared-9.1.zip'
+          $expected = 'f1e4352a347a840c363accc45c979cbafe9ce45e2bf2ed79aa774db582fd813a'
           $root = Join-Path $env:RUNNER_TEMP 'ffmpeg-pinned'
           New-Item -ItemType Directory -Force -Path $root | Out-Null
           $zip = Join-Path $root $archive
