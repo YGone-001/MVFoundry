@@ -2,6 +2,7 @@
   "version": 1,
   "files": [
     "README.md",
+    "README.zh.md",
     "AGENTS.md",
     "ARCHITECTURE.md",
     "THIRD_PARTY_NOTICES.md",
