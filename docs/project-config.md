@@ -505,6 +505,17 @@ Image grading for `layered-canvas` is opt-in. Omitting `washTop`/`washBottom`/`o
 - Rights and source are mandatory strings; secrets and private paths must not appear.
 - The master soundtrack may also be declared as an approved `audio-reference` asset and referenced through `audio.assetId`. Supplemental tracks must use approved `audio-reference` assets. All audio paths, hashes and decoded durations are verified.
 
+### Controlled Canvas typography overlay
+
+A shot may carry an optional `typography` block (Canvas renderers only):
+
+- `source`: `{kind:"static", text}` in v1. `kind:"lyrics"` is refused until a style declares `lyricSubtitles`.
+- `fontAssetId`: an approved `font` asset (external file, SHA256-verified, staged through the write boundary).
+- `textClass`, `fontSizePx`, `fontWeight`, `letterSpacingPx`, `lineHeight`, `align`, `verticalAlign`, `safeArea` (normalized 0..1), `colorRole` (style palette role, reserved role, or `#rrggbb` when no style), `animation` (`none`/`fade`/`typewriter`, frame-declared), `maxChars`.
+- Unknown keys, out-of-range geometry, oversized text, unknown fonts, media-renderer shots and disallowed text classes fail closed.
+
+`font` assets reuse the normal asset table; the binary stays in the external workspace and is never committed.
+
 ## 7. Examples
 
 - `factory/examples/projects/synthetic-pixel-demo/project.json` — 1920x1080, 24fps, 48 frames, 12fps pixel sampling, 2 shots, declarative only.

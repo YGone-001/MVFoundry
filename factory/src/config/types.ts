@@ -379,6 +379,51 @@ export type VideoAssetMetadata = {
   rotation: number;
 };
 
+export type TypographyTextClass =
+  | 'end-card'
+  | 'title'
+  | 'label'
+  | 'caption'
+  | 'calligraphy'
+  | 'bitmap-label';
+
+/** Normalized 0..1 rectangle inside the output frame. */
+export type TypographyRect = {x: number; y: number; width: number; height: number};
+
+export type TypographyAnimation =
+  | {kind: 'none'}
+  | {kind: 'fade'; inFrames: number; outFrames: number}
+  | {kind: 'typewriter'; perCharFrames: number; outFrames: number};
+
+/**
+ * v1 supports only an explicit, project-local static string. The `lyrics`
+ * variant exists for forward compatibility but is refused by validation until a
+ * style declares `lyricSubtitles === true` (none of the six do).
+ */
+export type TypographySource =
+  | {kind: 'static'; text: string}
+  | {kind: 'lyrics'; lineIds?: string[]};
+
+/**
+ * Controlled, script-free Canvas typography overlay. Text is data, never code;
+ * the font is an approved `font` project asset referenced by id.
+ */
+export type TypographyOverlayConfig = {
+  source: TypographySource;
+  textClass: TypographyTextClass;
+  fontAssetId: string;
+  fontSizePx: number;
+  fontWeight: 400 | 500 | 600 | 700 | 800 | 900;
+  letterSpacingPx: number;
+  lineHeight: number;
+  align: 'left' | 'center' | 'right';
+  verticalAlign: 'top' | 'middle' | 'bottom';
+  safeArea: TypographyRect;
+  colorRole: string;
+  animation: TypographyAnimation;
+  maxChars: number;
+};
+
 export type Shot = {
   id: string;
   startFrame: number;
@@ -387,6 +432,8 @@ export type Shot = {
   params: SceneParams;
   moduleParams?: SceneModuleParams;
   media?: ShotMediaConfig;
+  /** Optional controlled Canvas typography overlay; absent keeps the exact legacy output. */
+  typography?: TypographyOverlayConfig;
 };
 
 export type Chapter = {
@@ -397,7 +444,7 @@ export type Chapter = {
   shots: Shot[];
 };
 
-export type ProjectAssetKind = 'image' | 'video' | 'layer' | 'audio-reference';
+export type ProjectAssetKind = 'image' | 'video' | 'layer' | 'audio-reference' | 'font';
 export type AssetApproval = 'approved' | 'pending' | 'rejected' | 'not_present';
 
 export type ProjectSceneModuleType = 'canvas2d';

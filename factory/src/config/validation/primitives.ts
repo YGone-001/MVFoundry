@@ -6,7 +6,7 @@ import type {AssetApproval, AudioFormat, AudioTrackRole, CueSource, MediaFit, Na
 
 export const NARRATIVE_MODES: readonly NarrativeMode[] = ['narrative', 'abstract', 'lyric', 'hybrid'];
 export const CUE_SOURCES: readonly CueSource[] = ['measured', 'estimated', 'synthetic'];
-export const ASSET_KINDS: readonly ProjectAssetKind[] = ['image', 'video', 'layer', 'audio-reference'];
+export const ASSET_KINDS: readonly ProjectAssetKind[] = ['image', 'video', 'layer', 'audio-reference', 'font'];
 export const APPROVALS: readonly AssetApproval[] = ['approved', 'pending', 'rejected', 'not_present'];
 export const AUDIO_FORMATS: readonly AudioFormat[] = ['wav-pcm', 'mp3', 'flac', 'm4a-aac'];
 export const AUDIO_ROLES: readonly AudioTrackRole[] = ['sfx', 'voiceover', 'ambience'];

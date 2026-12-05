@@ -8,6 +8,7 @@ import {sha256File} from '../media/hash';
 import {probeAudio} from '../media/audioProbe';
 import {probeVideo} from '../media/videoProbe';
 import {probeLayerPng, probeImagePng} from '../media/pngProbe';
+import {probeFontFile} from '../media/fontProbe';
 import {assertMediaTimelines} from '../media/mediaTimeline';
 import {resolveShots, assertShotCoverage} from '../timeline/resolver';
 import {DEFAULT_SCENE_REGISTRY} from '../scenes/registry';
@@ -149,6 +150,9 @@ export const loadProject = (
         asset.id === config.audio.assetId && absolutePath === audioPath
           ? audioMetadata
           : probeAudio(absolutePath, asset.id);
+    }
+    if (asset.kind === 'font') {
+      probeFontFile(absolutePath, asset.id);
     }
     return loaded;
   });

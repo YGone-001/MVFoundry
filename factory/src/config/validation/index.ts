@@ -5,3 +5,4 @@
 // `mediaCore.ts` so `media.ts` and `parallax.ts` never import each other.
 export {validateProjectConfig, type ValidateOptions} from './project';
 export {mediaRendererNeedsCapability} from './media';
+export {validateTypography, assertTypographyForProject} from './typography';

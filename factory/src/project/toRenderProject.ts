@@ -68,6 +68,14 @@ export const toRenderProject = (
       ...shot,
       params: {...shot.params},
       media: cloneMedia(shot.media),
+      typography: shot.typography
+        ? {
+            ...shot.typography,
+            source: {...shot.typography.source},
+            safeArea: {...shot.typography.safeArea},
+            animation: {...shot.typography.animation},
+          }
+        : undefined,
       chapterId: chapter.id,
       chapterTitle: chapter.title,
     })),

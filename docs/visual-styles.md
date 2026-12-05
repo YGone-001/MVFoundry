@@ -198,6 +198,8 @@ Contracts:
 - A style may declare `characters` on a 2.5D shot: a `poses[]` track of approved `layer` assets that tile the shot-local clock exactly. `cut` swaps on one frame, `crossfade` blends 2–12 frames, and the artwork pivot stays pinned to the authored anchor so a pose change never makes the subject jump. Flipping one drawing is not a pose.
 - Preproduction planning and storyboard compilation now accept `parallax-2p5d` media alongside Canvas, video and hybrid: a planned shot declares a background plate slot, one slot per depth layer, one slot per character pose, depth roles, camera, atmosphere and light. Planned light is limited to amplitude/frequency/phase; a `sweep` must be authored directly in `project.json`.
 
+A style's `typography` intent is enforced by `getTypographyOverlayPolicy`: every registered style permits some static text class (end card / caption / calligraphy / label / bitmap label) but none enables in-frame lyric subtitles. The controlled Canvas typography overlay draws only those allowed classes on Canvas renderers; arbitrary SVG/HTML stays `BLOCKED_CAPABILITY`.
+
 ## Commands
 
 ```bash

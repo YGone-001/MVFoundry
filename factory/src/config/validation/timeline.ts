@@ -1,5 +1,6 @@
 import {validateParams, validateModuleParams} from './sceneParams';
 import {validateMedia} from './media';
+import {validateTypography} from './typography';
 import {PROJECT_SCENE_RENDERER_PREFIX} from '../../scenes/external/constants';
 import type {Chapter, Cue, ProjectAsset, Shot} from '../types';
 import {CUE_SOURCES, MEDIA_RENDERERS, array, fail, integer, number, oneOf, record, text, uniqueIds} from './primitives';
@@ -57,6 +58,10 @@ export const validateShot = (
     params,
     moduleParams,
     media,
+    typography:
+      shot.typography === undefined
+        ? undefined
+        : validateTypography(shot.typography, `${field}.typography`, assetById, endFrame - startFrame),
   };
 };
 

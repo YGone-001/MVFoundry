@@ -1,3 +1,5 @@
+import type {TypographyTextClass} from '../config/types';
+
 // MVFoundry visual style catalog (P1-G-A prototype).
 //
 // A style is a production language, not a palette and not a renderer. It
@@ -762,3 +764,33 @@ export const STYLE_BACKEND_CAPABILITIES: readonly StyleBackendCapability[] = Obj
       'No Three.js/WebGL renderer exists in MVFoundry. Adding one needs a reviewed GPU determinism policy, a WebGL context contract and headless SwiftShader validation; the stylised-3d-diorama demo therefore uses an isometric Canvas2D simulation, not real 3D.',
   },
 ]);
+
+/**
+ * Controlled Canvas typography policy per style. Every registered style allows
+ * some form of static text (end card / captions / calligraphy / labels / bitmap
+ * labels) but none allows in-frame lyric subtitles; the policy is derived from
+ * the existing `typography` intent strings and enforced fail-closed.
+ */
+export type TypographyOverlayPolicy = {
+  allowed: boolean;
+  textClasses: readonly TypographyTextClass[];
+  lyricSubtitles: boolean;
+};
+
+const TYPOGRAPHY_POLICY: Readonly<Record<string, TypographyOverlayPolicy>> = Object.freeze({
+  'cinematic-illustration-2p5d': {allowed: true, textClasses: Object.freeze(['end-card'] as const), lyricSubtitles: false},
+  'anime-motion-comic': {allowed: true, textClasses: Object.freeze(['caption', 'title'] as const), lyricSubtitles: false},
+  'ink-watercolor': {allowed: true, textClasses: Object.freeze(['calligraphy', 'label'] as const), lyricSubtitles: false},
+  'editorial-motion-graphics': {allowed: true, textClasses: Object.freeze(['title', 'label'] as const), lyricSubtitles: false},
+  'stylized-3d-diorama': {allowed: true, textClasses: Object.freeze(['label'] as const), lyricSubtitles: false},
+  'retro-pixel': {allowed: true, textClasses: Object.freeze(['bitmap-label', 'label'] as const), lyricSubtitles: false},
+});
+
+const FORBIDDEN_TYPOGRAPHY_POLICY: TypographyOverlayPolicy = Object.freeze({
+  allowed: false,
+  textClasses: Object.freeze([] as TypographyTextClass[]),
+  lyricSubtitles: false,
+});
+
+export const getTypographyOverlayPolicy = (styleId: string | undefined): TypographyOverlayPolicy =>
+  (styleId ? TYPOGRAPHY_POLICY[styleId] : undefined) ?? FORBIDDEN_TYPOGRAPHY_POLICY;

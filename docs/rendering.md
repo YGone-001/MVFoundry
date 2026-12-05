@@ -299,6 +299,10 @@ No output is written into this repository. Cache recreation is restricted to str
 
 In some restricted Windows environments Remotion's bundled FFmpeg cannot write outside the repository. The external workspace is mandatory, so video rendering uses Remotion to produce lossless frames and the system FFmpeg to encode inside the external workspace. The project config still controls pixel format and color space.
 
+## Controlled Canvas typography overlay
+
+Approved typography fonts are staged into `cache/render-public` as normal `font` project assets and loaded in the composition through the browser `FontFace` API before the first captured frame (`delayRender`/`continueRender`). Text is sampled from the shot-local integer frame with `sampleTypography` and drawn on the same Canvas as the scene. Rendering is deterministic, ignores markup, and never fetches fonts or text. `npm run typography:verify` renders real stills and decodes them with FFmpeg to assert determinism, visible text and safe-area confinement.
+
 ## Verification
 
 Inspect actual output with ffprobe:

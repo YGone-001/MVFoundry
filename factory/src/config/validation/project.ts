@@ -1,6 +1,7 @@
 import {validateAsset} from './assets';
 import {validateCue, validateChapter} from './timeline';
 import {assertMediaRendererStyle} from './media';
+import {assertTypographyForProject} from './typography';
 import {validateAudioAutomation, validateAudioTracks} from './audio';
 import {durationFramesFromSeconds, DURATION_POLICIES} from '../duration';
 import {parseSceneModules} from '../sceneModules';
@@ -275,6 +276,21 @@ export const validateProjectConfig = (
     for (const [index, shot] of allShots.entries()) {
       assertRendererStyle(shot.renderer, shot.media, `shots[${index}]`, true);
     }
+  }
+  const typographyStyleId = style?.id;
+  const typographyProfile = style ? getStyleProfile(style.id) : undefined;
+  const typographyPalette: Record<string, string> = {};
+  if (typographyProfile) {
+    for (const entry of typographyProfile.palette) typographyPalette[entry.role] = entry.value;
+  }
+  for (const [index, shot] of allShots.entries()) {
+    assertTypographyForProject({
+      shot,
+      label: `shots[${index}]`,
+      styleId: typographyStyleId,
+      paletteRoles: typographyPalette,
+      outputHeight: height,
+    });
   }
   for (const [index, shot] of allShots.entries()) {
     if (

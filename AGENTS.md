@@ -336,6 +336,14 @@ Do not treat plans, prior reports or user summaries as proof of the current file
 - 2.5D remains layered cardboard parallax: no volumetric 3D, no real depth of field, no blend modes. Reflections, mist and glow are authored into the art. Layer motion is bounded at ±0.7 of frame width and camera travel at ±0.25. A claimed offscreen exit is invalid unless decoded frames show it; a lateral tram pass is not a 3D approach.
 - Source-art generation, provider calls, uploads and paid execution require separate authorization. No brief, intake record or project flag grants it. A rights record is a user assertion, not independent legal verification.
 
+### Controlled Canvas typography overlay (M6)
+
+- In-frame text uses one controlled, script-free engine Canvas typography overlay. It is data-driven: an approved `font` project asset referenced by id (external file, SHA256-verified, staged through the write boundary), plus explicit static text; only where a style declares `lyricSubtitles` may approved lyric lines be used (no registered style does yet). Text is never interpreted as markup and never fetched, transcribed or generated.
+- `font` is a first-class `ProjectAssetKind`. No font binary, media or generated text is ever committed to this repository; the file lives in the external workspace and is staged like any approved asset.
+- The overlay is allowed only on Canvas renderers; `video`/`hybrid`/`parallax-2p5d` reject it. A style-driven project must use a style whose `typographyOverlay` policy (`getTypographyOverlayPolicy`) allows the text class; every registered style allows some static text but none enables lyric subtitles. A style-less project must give an explicit `#rrggbb` colour.
+- Geometry (normalized `safeArea`), font id, text class, length, animation frames, colour role and font size are validated fail-closed; the text is drawn from the shot-local integer frame so the same frame always renders identically.
+- `svg`, `html` and `three` remain `BLOCKED_CAPABILITY`; typography never opens arbitrary SVG/HTML/DOM. `npm run typography:verify` renders real stills, decodes them with FFmpeg and asserts determinism, visible text, safe-area confinement and fail-closed lyric/missing-font paths. Pixel checks never constitute artistic approval.
+
 ### Timeline and rendering
 
 - Integer output frames are the canonical editing clock; scene ranges are half-open `[startFrame, endFrame)`.
